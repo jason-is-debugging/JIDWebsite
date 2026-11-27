@@ -20,11 +20,11 @@ const loading = computed(() => !siteConfigStore.loaded)
 const notPublished = computed(() => siteConfigStore.notPublished)
 
 /** 首页区块开关 */
-const showBlog = computed(() => siteConfigStore.config?.home.show_blog ?? true)
-const showDrive = computed(() => siteConfigStore.config?.home.show_drive ?? true)
+const showBlog = computed(() => siteConfigStore.config?.home.showBlog ?? true)
+const showDrive = computed(() => siteConfigStore.config?.home.showDrive ?? true)
 
 /** 未初始化提示条 */
-const showSetupHint = computed(() => setupStore.status?.web_setup_available === true)
+const showSetupHint = computed(() => setupStore.showSetupEntry)
 </script>
 
 <template>

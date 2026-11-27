@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { getAdminMenu } from '@/router/routes.admin'
+import { getAdminMenu, groupAdminMenu } from '@/router/routes.admin'
 import AdminMenuItem from '@/components/admin/AdminMenuItem.vue'
 
 /**
  * 后台侧边菜单
  * 菜单数据由路由表的 meta.adminMenu 派生，不单独维护一份配置
+ *
+ * 界面设计 §3.6：侧边栏是「分组标题 + 菜单项」结构，分组为 博客 / 网盘 / 外观与内容
  */
 
 const props = defineProps<{
@@ -18,7 +20,8 @@ const emit = defineEmits<{
   toggle: []
 }>()
 
-const menu = computed(() => getAdminMenu())
+/** 按 group 分组后的菜单 */
+const groups = computed(() => groupAdminMenu(getAdminMenu()))
 </script>
 
 <template>
@@ -29,15 +32,21 @@ const menu = computed(() => getAdminMenu())
     </div>
 
     <nav class="admin-sidebar__menu" aria-label="后台菜单">
-      <AdminMenuItem
-        v-for="item in menu"
-        :key="item.title"
-        :to="item.path"
-        :title="item.title"
-        :icon="item.icon"
-        :disabled="item.disabled"
-        :collapsed="props.collapsed"
-      />
+      <div v-for="group in groups" :key="group.title" class="admin-sidebar__group">
+        <!-- 分组标题：折叠态下不显示 -->
+        <p v-if="group.title && !props.collapsed" class="admin-sidebar__group-title">
+          {{ group.title }}
+        </p>
+        <AdminMenuItem
+          v-for="item in group.items"
+          :key="item.title"
+          :to="item.path"
+          :title="item.title"
+          :icon="item.icon"
+          :disabled="item.disabled"
+          :collapsed="props.collapsed"
+        />
+      </div>
     </nav>
 
     <div class="admin-sidebar__footer">
@@ -114,6 +123,18 @@ const menu = computed(() => getAdminMenu())
   flex: 1;
   overflow-y: auto;
   padding: var(--space-2) var(--space-2);
+}
+
+/* 分组之间的间隔 */
+.admin-sidebar__group + .admin-sidebar__group {
+  margin-top: var(--space-3);
+}
+
+/* 分组标题：12px 灰字 */
+.admin-sidebar__group-title {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  font-size: var(--font-size-micro);
+  color: var(--color-text-secondary);
 }
 
 .admin-sidebar__footer {

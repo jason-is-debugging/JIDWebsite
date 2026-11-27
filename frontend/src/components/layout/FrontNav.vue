@@ -20,16 +20,20 @@ const isMobile = useMediaQuery('(max-width: 767px)')
 /** 抽屉开合状态 */
 const drawerOpen = ref(false)
 
-const siteName = computed(() => siteConfigStore.config?.site_name || siteConfigStore.siteName)
-const logoUrl = computed(() => siteConfigStore.config?.logo_url ?? null)
+const siteName = computed(() => siteConfigStore.config?.siteName || siteConfigStore.siteName)
+const logoUrl = computed(() => siteConfigStore.config?.logoUrl ?? null)
 const siteInitial = computed(() => initialOf(siteName.value))
 
 /**
  * 「初始化站点」入口的显示条件
- * 状态为 null（还在查）时不显示，避免闪一下再消失
- * web_setup_available === false 后该入口永久不渲染
+ *
+ * 三态要分开看（审计 G-10）：
+ * - 还在查（status 为 null 且没失败）→ **不显示**，避免闪一下再消失
+ * - 查到了且 webSetupAvailable === true → 显示
+ * - 查失败 → 显示，站点可能真的没初始化
+ * - webSetupAvailable === false → 入口永久不渲染
  */
-const showSetupEntry = computed(() => setupStore.status?.web_setup_available === true)
+const showSetupEntry = computed(() => setupStore.showSetupEntry)
 
 /** 路由变化后关闭抽屉 */
 watch(
@@ -236,9 +240,7 @@ const activePath = computed(() => {
   height: 2px;
   background-color: var(--color-primary);
   border-radius: var(--radius-sm);
-}
-
-.front-nav__actions {
+}.front-nav__actions {
   margin-left: auto;
 }
 

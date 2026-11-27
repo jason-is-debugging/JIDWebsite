@@ -2,12 +2,14 @@
  * Markdown 正文样式 —— 全站共用
  *
  * 博客详情、网盘 MD 预览、关于页、后台编辑预览四处走同一个组件，
- * 因此样式也放全局一份，不在组件里重复写
+ * 因此样式也放全局一份，不在组件里重复写。
+ * 对齐 agent_outputs/ui-designer/设计基调.md §5.8 / §5.9
  */
 
 .markdown-body {
+  max-width: var(--layout-reading-max);
   font-size: var(--font-size-body-lg);
-  line-height: 1.75;
+  line-height: var(--line-height-body-lg);
   color: var(--color-text-regular);
   word-wrap: break-word;
 }
@@ -26,23 +28,22 @@
   line-height: 1.35;
   color: var(--color-text-primary);
   /* 锚点跳转时不被吸顶导航遮住 */
-  scroll-margin-top: 96px;
+  scroll-margin-top: calc(var(--layout-header-height) + var(--space-4));
 }
 
 .markdown-body h1 {
   font-size: var(--font-size-h1);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--color-border-lighter);
+  line-height: var(--line-height-h1);
 }
 
 .markdown-body h2 {
   font-size: var(--font-size-h2);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--color-border-lighter);
+  line-height: var(--line-height-h2);
 }
 
 .markdown-body h3 {
   font-size: var(--font-size-h3);
+  line-height: var(--line-height-h3);
 }
 
 .markdown-body h4 {
@@ -115,22 +116,24 @@
   background-color: var(--color-border-light);
 }
 
-/* ---------- 代码 ---------- */
+/* ---------- 行内代码 ---------- */
 .markdown-body code {
   padding: 0.15em 0.4em;
   border-radius: var(--radius-sm);
-  background-color: var(--color-bg-subtle);
+  background-color: var(--color-primary-light-9);
   font-family: var(--font-mono);
-  font-size: 0.875em;
-  color: var(--color-text-primary);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-regular);
 }
 
+/* ---------- 代码块 ---------- */
 .markdown-body pre {
+  position: relative;
   margin-top: var(--space-4);
   padding: var(--space-4);
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-md);
-  background-color: var(--color-bg-surface);
+  background-color: var(--color-bg-subtle);
   overflow-x: auto;
   /* 长代码横向滚动，不撑破布局 */
 }
@@ -138,9 +141,36 @@
 .markdown-body pre code {
   padding: 0;
   background: transparent;
+  font-family: var(--font-mono);
   font-size: var(--font-size-caption);
   line-height: 1.7;
   white-space: pre;
+}
+
+/* 代码块右上角复制按钮 */
+.markdown-body .code-copy-button {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  padding: 2px var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.markdown-body pre:hover .code-copy-button {
+  opacity: 1;
+}
+
+.markdown-body .code-copy-button:hover {
+  color: var(--color-primary);
 }
 
 /* ---------- 表格 ---------- */
@@ -160,7 +190,7 @@
 .markdown-body th,
 .markdown-body td {
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border-lighter);
+  border-bottom: 1px solid var(--color-border-light);
   text-align: left;
   white-space: nowrap;
 }

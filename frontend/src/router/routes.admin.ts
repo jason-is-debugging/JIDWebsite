@@ -8,6 +8,11 @@ export interface AdminMenuMeta {
   title: string
   /** Element Plus 图标组件名 */
   icon: string
+  /**
+   * 分组标题 —— 界面设计 §3.6 要求侧边栏是「分组标题 + 菜单项」结构
+   * 无分组时留空（如仪表盘）
+   */
+  group?: string
   order: number
   /** 阶段未实现的页面置灰 */
   disabled?: boolean
@@ -62,7 +67,28 @@ export const adminRoutes: RouteRecordRaw[] = [
           title: '站点配置',
           requiresAuth: true,
           requiresAdmin: true,
-          adminMenu: { title: '站点配置', icon: 'Setting', order: 10 },
+          adminMenu: {
+            title: '站点配置',
+            icon: 'Setting',
+            group: '外观与内容',
+            order: 10,
+          },
+        },
+      },
+      {
+        path: 'site-config#about',
+        name: 'admin-about-content',
+        component: () => import('@/views/admin/SiteConfigView.vue'),
+        meta: {
+          title: '关于页正文',
+          requiresAuth: true,
+          requiresAdmin: true,
+          adminMenu: {
+            title: '关于页正文',
+            icon: 'Document',
+            group: '外观与内容',
+            order: 20,
+          },
         },
       },
       {
@@ -74,7 +100,13 @@ export const adminRoutes: RouteRecordRaw[] = [
           requiresAuth: true,
           requiresAdmin: true,
           stage: '阶段三',
-          adminMenu: { title: '博客管理', icon: 'Document', order: 20, disabled: true },
+          adminMenu: {
+            title: '博客管理',
+            icon: 'EditPen',
+            group: '博客',
+            order: 30,
+            disabled: true,
+          },
         },
       },
       {
@@ -86,7 +118,13 @@ export const adminRoutes: RouteRecordRaw[] = [
           requiresAuth: true,
           requiresAdmin: true,
           stage: '阶段三',
-          adminMenu: { title: '分类标签', icon: 'Collection', order: 30, disabled: true },
+          adminMenu: {
+            title: '分类标签',
+            icon: 'Collection',
+            group: '博客',
+            order: 40,
+            disabled: true,
+          },
         },
       },
       {
@@ -98,19 +136,61 @@ export const adminRoutes: RouteRecordRaw[] = [
           requiresAuth: true,
           requiresAdmin: true,
           stage: '阶段二',
-          adminMenu: { title: '网盘管理', icon: 'Folder', order: 40, disabled: true },
+          adminMenu: {
+            title: '网盘管理',
+            icon: 'Folder',
+            group: '网盘',
+            order: 50,
+            disabled: true,
+          },
+        },
+      },
+      {
+        path: 'drive-media',
+        name: 'admin-drive-media',
+        component: () => import('@/views/front/PlaceholderView.vue'),
+        meta: {
+          title: '媒体资源库',
+          requiresAuth: true,
+          requiresAdmin: true,
+          stage: '阶段二',
+          adminMenu: {
+            title: '媒体资源库',
+            icon: 'Picture',
+            group: '网盘',
+            order: 60,
+            disabled: true,
+          },
         },
       },
     ],
   },
 ]
 
+/** 后台菜单项 */
+export interface AdminMenuItem {
+  title: string
+  icon: string
+  order: number
+  disabled: boolean
+  path: string
+  /** 所属分组；空串表示无分组 */
+  group: string
+}
+
+/** 后台菜单分组 */
+export interface AdminMenuGroup {
+  /** 分组标题；空串表示无分组 */
+  title: string
+  items: AdminMenuItem[]
+}
+
 /**
  * 从路由表派生后台菜单
- * 只取带 adminMenu 的路由，按 order 升序
+ * 只取带 adminMenu 的路由，按 order 升序，再按 group 分组
  */
-export function getAdminMenu(): { title: string; icon: string; order: number; disabled: boolean; path: string }[] {
-  const items: { title: string; icon: string; order: number; disabled: boolean; path: string }[] = []
+export function getAdminMenu(): AdminMenuItem[] {
+  const items: AdminMenuItem[] = []
 
   function walk(routes: RouteRecordRaw[], parentPath: string): void {
     for (const route of routes) {
@@ -126,6 +206,7 @@ export function getAdminMenu(): { title: string; icon: string; order: number; di
           disabled: route.meta.adminMenu.disabled ?? false,
           // 置灰项不带路径，点击不跳转
           path: route.meta.adminMenu.disabled ? '' : fullPath,
+          group: route.meta.adminMenu.group ?? '',
         })
       }
 
@@ -137,4 +218,26 @@ export function getAdminMenu(): { title: string; icon: string; order: number; di
 
   walk(adminRoutes, '')
   return items.sort((a, b) => a.order - b.order)
+}
+
+/**
+ * 把菜单项按 group 分组
+ *
+ * 无分组的项排在最前（作为独立一组），其余按首次出现的顺序排列
+ */
+export function groupAdminMenu(items: AdminMenuItem[]): AdminMenuGroup[] {
+  const groups: AdminMenuGroup[] = []
+  const byTitle = new Map<string, AdminMenuGroup>()
+
+  for (const item of items) {
+    let group = byTitle.get(item.group)
+    if (!group) {
+      group = { title: item.group, items: [] }
+      byTitle.set(item.group, group)
+      groups.push(group)
+    }
+    group.items.push(item)
+  }
+
+  return groups
 }

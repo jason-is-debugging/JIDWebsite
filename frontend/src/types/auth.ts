@@ -5,16 +5,16 @@ export interface AdminProfile {
   id: number
   username: string
   role: Role
-  created_at: string
+  createdAt: string
 }
 
 /** 当前会话信息 —— 契约 §3.4.3 */
 export interface SessionInfo {
-  expires_at: string
-  created_at: string
-  last_used_at: string
-  ip_address: string | null
-  user_agent: string | null
+  expiresAt: string
+  createdAt: string
+  lastUsedAt: string
+  ipAddress: string | null
+  userAgent: string | null
 }
 
 /** GET /api/auth/me 响应 */
@@ -31,47 +31,47 @@ export interface LoginRequest {
 /** POST /api/auth/login 响应 */
 export interface LoginResponse {
   token: string
-  expires_at: string
+  expiresAt: string
   admin: AdminProfile
 }
 
 /** POST /api/auth/logout 响应 */
 export interface LogoutResponse {
-  logged_out: boolean
+  loggedOut: boolean
 }
 
 /** POST /api/setup/admin 请求 —— 契约 §3.3.2 */
 export interface SetupAdminRequest {
   username: string
   password: string
-  password_confirm: string
+  passwordConfirm: string
 }
 
 /** POST /api/setup/admin 响应 —— 契约 §3.3.2，含 token，初始化后直接自动登录 */
 export interface SetupAdminResponse {
   id: number
   username: string
-  created_at: string
+  createdAt: string
   token: string
-  expires_at: string
+  expiresAt: string
 }
 
 /** GET /api/setup/status 响应 —— 契约 §3.3.1 */
 export interface SetupStatusResponse {
   initialized: boolean
-  web_setup_available: boolean
-  admin_username: string | null
+  webSetupAvailable: boolean
+  adminUsername: string | null
 }
 
 /** GET /api/health 响应 —— 契约 §3.2.1 */
 export interface HealthResponse {
   status: 'ok' | 'degraded' | 'down'
   version: string
-  uptime_seconds: number
+  uptimeSeconds: number
   database: {
     connected: boolean
-    latency_ms: number
+    latencyMs: number
   }
   initialized: boolean
-  server_time: string
+  serverTime: string
 }

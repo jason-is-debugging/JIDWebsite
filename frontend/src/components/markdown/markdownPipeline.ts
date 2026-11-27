@@ -174,14 +174,19 @@ export function findMermaidBlocks(html: string): MermaidBlock[] {
   return blocks
 }
 
-/** 去掉 mermaid 块，替换为占位标记，由组件层替换为 MermaidBlock 组件 */
+/**
+ * 去掉 mermaid 块，替换成占位容器
+ *
+ * 占位容器带 `data-mermaid-index`，组件层渲染完把 SVG 塞进去 ——
+ * 图表出现在代码块的**原位**，不会出现「原始代码块 + 图表」同时显示的情况
+ */
 export function stripMermaidBlocks(html: string): { html: string; blocks: MermaidBlock[] } {
   const blocks: MermaidBlock[] = []
   const stripped = html.replace(
     /<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g,
     (_full, code: string) => {
       blocks.push({ index: blocks.length, source: decodeHtmlEntities(code) })
-      return `<!--mermaid:${blocks.length - 1}-->`
+      return `<div class="mermaid-slot" data-mermaid-index="${blocks.length - 1}"></div>`
     },
   )
   return { html: stripped, blocks }

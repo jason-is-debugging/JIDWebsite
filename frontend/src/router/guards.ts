@@ -68,13 +68,15 @@ export function installGuards(router: Router): void {
 
 /**
  * 从 query 里取安全的回跳地址
- * 只接受站内相对路径，防开放重定向
+ *
+ * 只接受站内相对路径，防开放重定向。
+ * 传 null / 非法值时返回 null，由调用方决定兜底到哪
  */
-export function safeRedirectFrom(query: unknown): string {
+export function safeRedirectFrom(query: unknown): string | null {
   if (typeof query === 'string' && isSafeRedirect(query)) return query
   if (Array.isArray(query)) {
     const first = query[0]
     if (typeof first === 'string' && isSafeRedirect(first)) return first
   }
-  return '/admin'
+  return null
 }

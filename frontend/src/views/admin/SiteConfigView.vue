@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
 import StateBlock from '@/components/common/StateBlock.vue'
 import ImageUploader from '@/components/common/ImageUploader.vue'
 import SocialLinkEditor from '@/components/common/SocialLinkEditor.vue'
-import AboutContentField from '@/components/common/AboutContentField.vue'
+import MarkdownEditor from '@/components/markdown/MarkdownEditor.vue'
 import {
   getDraftConfig,
   publishConfig,
@@ -14,18 +14,33 @@ import {
   saveDraftConfig,
 } from '@/api/siteConfig'
 import { useSiteConfigStore } from '@/stores/siteConfig'
+import { useMediaQuery } from '@/composables/useMediaQuery'
 import { ApiCode, ApiError } from '@/types/common'
 import { normalizeCode } from '@/utils/error'
-import type { DraftSiteConfig, SaveSiteConfigRequest, SocialLink } from '@/types/siteConfig'
+import {
+  applyDraftToForm,
+  buildSaveRequest,
+  createEmptyFieldErrors,
+  createEmptyForm,
+  validateForm,
+  type FieldErrors,
+  type SiteConfigForm,
+} from '@/utils/siteConfigForm'
+import type { DraftSiteConfig, SocialLink } from '@/types/siteConfig'
 
 /**
  * 站点配置页
  *
  * 草稿 / 发布双版本：保存只写草稿（前台不变），发布才生效
  * PUT 是整表覆盖语义 —— 提交时必须回传完整对象，未提交的字段会被清空
+ *
+ * 表单相关的纯逻辑在 utils/siteConfigForm.ts，这里只管交互
  */
 
 const siteConfigStore = useSiteConfigStore()
+
+/** 移动端 —— 关于页编辑器在移动端强制只写 */
+const isMobile = useMediaQuery('(max-width: 767px)')
 
 /** 加载中 */
 const loading = ref(true)
@@ -47,52 +62,20 @@ const editorLayout = ref<'write' | 'preview' | 'split'>('split')
 const dirty = ref(false)
 
 /**
- * 表单草稿
+ * 正在应用草稿
  *
- * 用可空字符串而不是 string | null，让 el-input 直接双向绑定；
- * 空字符串在提交时统一转成 null
+ * watch 的回调默认异步（flush: 'pre'），applyDraft 的赋值会触发下一轮 watch。
+ * 不加这个标志位的话，初始加载完 dirty 就是 true，
+ * 管理员什么都没改直接点别的菜单也会被拦下来问"有未保存的修改"
  */
-interface SiteConfigForm {
-  site_name: string
-  logo_url: string
-  avatar_url: string
-  slogan: string
-  seo_description: string
-  footer_copyright: string
-  icp_number: string
-  about_md: string
-  email: string
-  social_links: SocialLink[]
-  home: {
-    show_blog: boolean
-    show_drive: boolean
-    blog_count: number
-    drive_count: number
-  }
-}
+const applying = ref(false)
 
-const form = ref<SiteConfigForm>({
-  site_name: '',
-  logo_url: '',
-  avatar_url: '',
-  slogan: '',
-  seo_description: '',
-  footer_copyright: '',
-  icp_number: '',
-  about_md: '',
-  email: '',
-  social_links: [],
-  home: {
-    show_blog: true,
-    show_drive: true,
-    blog_count: 5,
-    drive_count: 5,
-  },
-})
+const form = ref<SiteConfigForm>(createEmptyForm())
+const fieldErrors = ref<FieldErrors>(createEmptyFieldErrors())
 
 /** 后端返回的草稿元信息 */
-const draftMeta = ref<{ has_unpublished_changes: boolean; version: number }>({
-  has_unpublished_changes: false,
+const draftMeta = ref<{ hasUnpublishedChanges: boolean; version: number }>({
+  hasUnpublishedChanges: false,
   version: 0,
 })
 
@@ -117,20 +100,20 @@ async function loadDraft(): Promise<void> {
           version: 0,
           status: 'draft',
           source: 'published',
-          published_at: null,
-          updated_at: '',
-          has_unpublished_changes: false,
-          site_name: '',
-          logo_url: null,
-          avatar_url: null,
+          publishedAt: null,
+          updatedAt: '',
+          hasUnpublishedChanges: false,
+          siteName: '',
+          logoUrl: null,
+          avatarUrl: null,
           slogan: null,
-          seo_description: null,
-          footer_copyright: null,
-          icp_number: null,
-          about_md: null,
+          seoDescription: null,
+          footerCopyright: null,
+          icpNumber: null,
+          aboutMd: null,
           email: null,
-          social_links: [],
-          home: { show_blog: true, show_drive: true, blog_count: 5, drive_count: 5 },
+          socialLinks: [],
+          home: { showBlog: true, showDrive: true, blogCount: 5, driveCount: 5 },
         })
       } else {
         loadError.value = err.message || '配置加载失败'
@@ -145,33 +128,24 @@ async function loadDraft(): Promise<void> {
 
 /** 用草稿数据填充表单 */
 function applyDraft(draft: DraftSiteConfig): void {
-  form.value.site_name = draft.site_name
-  form.value.logo_url = draft.logo_url ?? ''
-  form.value.avatar_url = draft.avatar_url ?? ''
-  form.value.slogan = draft.slogan ?? ''
-  form.value.seo_description = draft.seo_description ?? ''
-  form.value.footer_copyright = draft.footer_copyright ?? ''
-  form.value.icp_number = draft.icp_number ?? ''
-  form.value.about_md = draft.about_md ?? ''
-  form.value.email = draft.email ?? ''
-  form.value.social_links = draft.social_links.map((link) => ({ ...link }))
-  form.value.home = {
-    show_blog: draft.home.show_blog,
-    show_drive: draft.home.show_drive,
-    blog_count: draft.home.blog_count,
-    drive_count: draft.home.drive_count,
-  }
+  applying.value = true
+  form.value = applyDraftToForm(draft)
   draftMeta.value = {
-    has_unpublished_changes: draft.has_unpublished_changes,
+    hasUnpublishedChanges: draft.hasUnpublishedChanges,
     version: draft.version,
   }
   dirty.value = false
+  // 等 watch 的这一轮回调跑完再解除抑制，否则 dirty 又会被置回 true
+  nextTick(() => {
+    applying.value = false
+  })
 }
 
-// 表单变化 → 标记为脏
+// 表单变化 → 标记为脏（应用草稿过程中不标记）
 watch(
   form,
   () => {
+    if (applying.value) return
     dirty.value = true
   },
   { deep: true },
@@ -180,101 +154,76 @@ watch(
 /** 页头提示：后端说有未发布修改，或本地有未保存修改 */
 const badge = computed(() => {
   if (dirty.value) return '有未保存的修改'
-  if (draftMeta.value.has_unpublished_changes) return '有未发布的修改'
+  if (draftMeta.value.hasUnpublishedChanges) return '有未发布的修改'
   return ''
 })
 
 /**
- * 字段级错误
+ * 字段更新处理器
  *
- * 用具名接口而非 Record<string, string> ——
- * 模板里 `fieldErrors.xxx` 才能有精确类型，
- * 且 reactive 对象在模板里的属性访问会被 vue-tsc 误判成 Ref 访问
+ * 统一在 script 里写，模板只绑定函数名 ——
+ * 模板内联箭头函数里给 ref 对象赋值，
+ * Vue 编译器生成的代码会多解一层 .value，类型检查会报错
  */
-interface FieldErrors {
-  site_name: string
-  slogan: string
-  seo_description: string
-  email: string
-  logo_url: string
-  avatar_url: string
-  icp_number: string
-  footer_copyright: string
+function updateLogoUrl(value: string | null): void {
+  form.value.logoUrl = value ?? ''
 }
 
-/** 客户端校验 —— 后端还会再校验一遍，这里先给出即时提示 */
-const fieldErrors = ref<FieldErrors>({
-  site_name: '',
-  slogan: '',
-  seo_description: '',
-  email: '',
-  logo_url: '',
-  avatar_url: '',
-  icp_number: '',
-  footer_copyright: '',
-})
-
-function validate(): boolean {
-  fieldErrors.value.site_name = form.value.site_name.trim() ? '' : '请输入站点名称'
-  // 上限与后端校验、契约 §1.9 一致
-  fieldErrors.value.slogan = form.value.slogan.length > 60 ? '最多 60 字' : ''
-  fieldErrors.value.seo_description = form.value.seo_description.length > 160 ? '最多 160 字' : ''
-  fieldErrors.value.footer_copyright = form.value.footer_copyright.length > 200 ? '最多 200 字' : ''
-  fieldErrors.value.icp_number = form.value.icp_number.length > 64 ? '最多 64 字' : ''
-
-  const email = form.value.email.trim()
-  fieldErrors.value.email = !email ? '' : email.includes('@') ? '' : '邮箱地址格式不正确'
-
-  fieldErrors.value.logo_url = validateAssetUrl(form.value.logo_url)
-  fieldErrors.value.avatar_url = validateAssetUrl(form.value.avatar_url)
-
-  return !Object.values(fieldErrors).some(Boolean)
+function updateAvatarUrl(value: string | null): void {
+  form.value.avatarUrl = value ?? ''
 }
 
-/** Logo / 头像地址校验：站内相对路径或 http(s) URL */
-function validateAssetUrl(value: string): string {
-  if (!value.trim()) return ''
-  const trimmed = value.trim()
-  const isRelative = trimmed.startsWith('/') && !trimmed.startsWith('//')
-  const isHttp = /^https?:\/\//i.test(trimmed)
-  if (!isRelative && !isHttp) return '需为以 / 开头的站内路径或 http(s) 链接'
-  if (trimmed.length > 512) return '最长 512 个字符'
-  return ''
+function updateSocialLinks(value: SocialLink[]): void {
+  form.value.socialLinks = value
 }
 
-/** 空字符串统一转成 null */
-function orNull(value: string): string | null {
-  const trimmed = value.trim()
-  return trimmed ? trimmed : null
+function updateAboutMd(value: string): void {
+  form.value.aboutMd = value
 }
 
-/** 组装提交体 —— 必须包含全部字段（PUT 整表覆盖语义） */
-function buildRequest(): SaveSiteConfigRequest {
-  return {
-    site_name: form.value.site_name.trim(),
-    logo_url: orNull(form.value.logo_url),
-    avatar_url: orNull(form.value.avatar_url),
-    slogan: orNull(form.value.slogan),
-    seo_description: orNull(form.value.seo_description),
-    footer_copyright: orNull(form.value.footer_copyright),
-    icp_number: orNull(form.value.icp_number),
-    about_md: form.value.about_md.trim() ? form.value.about_md : null,
-    email: orNull(form.value.email),
-    social_links: form.value.social_links.map((link, index) => ({
-      name: link.name.trim(),
-      kind: link.kind,
-      url: link.url.trim(),
-      icon: link.icon,
-      enabled: link.enabled,
-      // 提交前把 sort_order 归一化为 1..n 连续值
-      sort_order: index + 1,
-    })),
-    home: {
-      show_blog: form.value.home.show_blog,
-      show_drive: form.value.home.show_drive,
-      blog_count: form.value.home.blog_count,
-      drive_count: form.value.home.drive_count,
-    },
+function updateEditorLayout(value: 'write' | 'preview' | 'split'): void {
+  editorLayout.value = value
+}
+
+/**
+ * 把后端返回的字段级错误映射到对应输入框
+ *
+ * `field` 是后端原始点号路径（契约 §1.2.1），**不转 camelCase**，
+ * 所以这里必须用后端路径名来匹配，不能用前端的 camelCase 字段名
+ */
+function applyServerFieldErrors(err: ApiError): void {
+  if (!err.fieldErrors?.length) return
+  const errors = fieldErrors.value
+  for (const item of err.fieldErrors) {
+    switch (item.field) {
+      case 'site_name':
+        errors.siteName = item.message
+        break
+      case 'slogan':
+        errors.slogan = item.message
+        break
+      case 'seo_description':
+        errors.seoDescription = item.message
+        break
+      case 'email':
+        errors.email = item.message
+        break
+      case 'logo_url':
+        errors.logoUrl = item.message
+        break
+      case 'avatar_url':
+        errors.avatarUrl = item.message
+        break
+      case 'icp_number':
+        errors.icpNumber = item.message
+        break
+      case 'footer_copyright':
+        errors.footerCopyright = item.message
+        break
+      default:
+        // 未识别的字段不硬塞进某个输入框 —— 顶部汇总已经带上了
+        break
+    }
   }
 }
 
@@ -282,22 +231,27 @@ function buildRequest(): SaveSiteConfigRequest {
 async function handleSave(): Promise<void> {
   if (saving.value) return
   saveError.value = ''
-  if (!validate()) {
+  if (!validateForm(form.value, fieldErrors.value)) {
     saveError.value = '请先修正表单中的问题'
     return
   }
 
   saving.value = true
   try {
-    const result = await saveDraftConfig(buildRequest())
+    const result = await saveDraftConfig(buildSaveRequest(form.value))
     draftMeta.value = {
-      has_unpublished_changes: result.has_unpublished_changes,
+      hasUnpublishedChanges: result.hasUnpublishedChanges,
       version: result.version,
     }
     dirty.value = false
     ElMessage.success('草稿已保存，发布后前台才会生效')
   } catch (err) {
-    saveError.value = err instanceof ApiError ? err.message : '保存失败，请稍后再试'
+    if (err instanceof ApiError) {
+      saveError.value = err.message
+      applyServerFieldErrors(err)
+    } else {
+      saveError.value = '保存失败，请稍后再试'
+    }
   } finally {
     saving.value = false
   }
@@ -307,15 +261,22 @@ async function handleSave(): Promise<void> {
 async function handlePublish(): Promise<void> {
   if (publishing.value) return
   saveError.value = ''
-  if (!validate()) {
+  if (!validateForm(form.value, fieldErrors.value)) {
     saveError.value = '请先修正表单中的问题'
     return
   }
 
   publishing.value = true
+  /** 草稿是否已保存成功 —— 决定失败提示怎么说 */
+  let draftSaved = false
   try {
     // 先保存草稿再发布，保证发布的是当前表单内容
-    await saveDraftConfig(buildRequest())
+    const saved = await saveDraftConfig(buildSaveRequest(form.value))
+    draftSaved = true
+    draftMeta.value = {
+      hasUnpublishedChanges: saved.hasUnpublishedChanges,
+      version: saved.version,
+    }
     await publishConfig()
     // 发布成功后刷新前台配置
     await siteConfigStore.refresh()
@@ -323,7 +284,10 @@ async function handlePublish(): Promise<void> {
     ElMessage.success('已发布，前台立即生效')
     await loadDraft()
   } catch (err) {
-    saveError.value = err instanceof ApiError ? err.message : '发布失败，请稍后再试'
+    const message = err instanceof ApiError ? err.message : '发布失败，请稍后再试'
+    // 草稿已写入但发布失败 —— 必须说清楚，否则管理员以为没保存
+    saveError.value = draftSaved ? `草稿已保存，但发布失败：${message}` : message
+    if (err instanceof ApiError) applyServerFieldErrors(err)
   } finally {
     publishing.value = false
   }
@@ -430,9 +394,9 @@ onBeforeRouteLeave(async () => {
         <p class="site-config-view__group-desc">站点名称、Slogan 与 SEO 描述。</p>
 
         <div class="site-config-view__fields">
-          <el-form-item label="站点名称" :error="fieldErrors.site_name" required>
+          <el-form-item label="站点名称" :error="fieldErrors.siteName" required>
             <el-input
-              v-model="form.site_name"
+              v-model="form.siteName"
               placeholder="例如 JID's Space"
               maxlength="64"
               show-word-limit
@@ -448,9 +412,9 @@ onBeforeRouteLeave(async () => {
             />
           </el-form-item>
 
-          <el-form-item label="SEO 描述" :error="fieldErrors.seo_description">
+          <el-form-item label="SEO 描述" :error="fieldErrors.seoDescription">
             <el-input
-              v-model="form.seo_description"
+              v-model="form.seoDescription"
               type="textarea"
               :rows="3"
               placeholder="用于搜索引擎结果摘要"
@@ -472,17 +436,17 @@ onBeforeRouteLeave(async () => {
 
         <div class="site-config-view__assets">
           <ImageUploader
-            :model-value="form.logo_url || null"
+            :model-value="form.logoUrl || null"
             label="站点 Logo"
             placeholder="/api/site-assets/logo.png 或 https://…"
-            @update:model-value="(v: string | null) => (form.logo_url = v ?? '')"
+            @update:model-value="updateLogoUrl"
           />
           <ImageUploader
-            :model-value="form.avatar_url || null"
+            :model-value="form.avatarUrl || null"
             label="个人头像"
             circle
             placeholder="/api/site-assets/avatar.png 或 https://…"
-            @update:model-value="(v: string | null) => (form.avatar_url = v ?? '')"
+            @update:model-value="updateAvatarUrl"
           />
         </div>
       </section>
@@ -493,22 +457,22 @@ onBeforeRouteLeave(async () => {
         <p class="site-config-view__group-desc">留空的项在前台不显示。</p>
 
         <div class="site-config-view__fields">
-          <el-form-item label="页脚版权" :error="fieldErrors.footer_copyright">
+          <el-form-item label="页脚版权" :error="fieldErrors.footerCopyright">
             <el-input
-              v-model="form.footer_copyright"
+              v-model="form.footerCopyright"
               placeholder="留空则自动显示 © 年份 站点名"
               maxlength="200"
             />
           </el-form-item>
 
-          <el-form-item label="备案号" :error="fieldErrors.icp_number">
-            <el-input v-model="form.icp_number" placeholder="留空则不显示" maxlength="64" />
+          <el-form-item label="备案号" :error="fieldErrors.icpNumber">
+            <el-input v-model="form.icpNumber" placeholder="留空则不显示" maxlength="64" />
           </el-form-item>
 
           <el-form-item label="社交链接">
             <SocialLinkEditor
-              :model-value="form.social_links"
-              @update:model-value="(v: SocialLink[]) => (form.social_links = v)"
+              :model-value="form.socialLinks"
+              @update:model-value="updateSocialLinks"
             />
           </el-form-item>
         </div>
@@ -521,35 +485,36 @@ onBeforeRouteLeave(async () => {
 
         <div class="site-config-view__fields">
           <el-form-item label="显示最新文章区块">
-            <el-switch v-model="form.home.show_blog" />
+            <el-switch v-model="form.home.showBlog" />
           </el-form-item>
 
           <el-form-item label="文章展示条数">
-            <el-input-number v-model="form.home.blog_count" :min="1" :max="20" />
+            <el-input-number v-model="form.home.blogCount" :min="1" :max="20" />
           </el-form-item>
 
           <el-form-item label="显示最新文件区块">
-            <el-switch v-model="form.home.show_drive" />
+            <el-switch v-model="form.home.showDrive" />
           </el-form-item>
 
           <el-form-item label="文件展示条数">
-            <el-input-number v-model="form.home.drive_count" :min="1" :max="20" />
+            <el-input-number v-model="form.home.driveCount" :min="1" :max="20" />
           </el-form-item>
         </div>
       </section>
 
       <!-- 分组 5：关于页正文 -->
-      <section class="site-config-view__group">
+      <section id="about" class="site-config-view__group">
         <h2 class="site-config-view__group-title">关于页正文</h2>
         <p class="site-config-view__group-desc">
           用 Markdown 编写，右侧预览与前台渲染效果完全一致。
         </p>
 
-        <AboutContentField
-          :model-value="form.about_md"
+        <MarkdownEditor
+          :model-value="form.aboutMd"
           :layout="editorLayout"
-          @update:model-value="(v: string | null) => (form.about_md = v ?? '')"
-          @update:layout="(v) => (editorLayout = v)"
+          :mobile="isMobile"
+          @update:model-value="updateAboutMd"
+          @update:layout="updateEditorLayout"
         />
       </section>
     </div>

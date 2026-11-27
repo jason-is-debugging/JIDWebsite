@@ -28,6 +28,6 @@ installGuards(router)
  */
 export function updateDocumentTitle(title?: string): void {
   const store = useSiteConfigStore()
-  const siteName = store.config?.site_name || store.siteName || 'JID Website'
+  const siteName = store.config?.siteName || store.siteName || 'JID Website'
   document.title = title ? `${title} · ${siteName}` : siteName
 }

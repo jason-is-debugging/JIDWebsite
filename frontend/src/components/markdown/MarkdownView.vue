@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import type { HLJSApi } from 'highlight.js'
 import MermaidBlock from './MermaidBlock.vue'
-import { findMermaidBlocks, renderMarkdown } from './markdownPipeline'
+import { renderMarkdown, stripMermaidBlocks } from './markdownPipeline'
 import type { HeadingAnchor, MarkdownRenderOptions } from '@/types/markdown'
 
 /**
@@ -91,6 +91,8 @@ async function enhanceCodeBlocks(): Promise<void> {
     button.type = 'button'
     button.className = 'code-copy-btn'
     button.textContent = '复制'
+    // 无障碍：屏幕阅读器要能知道这是复制哪个代码块的按钮
+    button.setAttribute('aria-label', '复制代码')
     button.addEventListener('click', () => {
       const text = code.textContent ?? ''
       void navigator.clipboard?.writeText(text).then(() => {
@@ -107,11 +109,13 @@ async function enhanceCodeBlocks(): Promise<void> {
 /** 执行一次完整渲染 */
 function runRender(): void {
   const result = renderMarkdown(props.source, props.options)
-  html.value = result.html
-  mermaidBlocks.value = findMermaidBlocks(result.html)
+  // mermaid 块要从 HTML 里摘掉，否则原始代码块会和图表同时显示（审计 G-3）
+  const stripped = stripMermaidBlocks(result.html)
+  html.value = stripped.html
+  mermaidBlocks.value = stripped.blocks
 
   // 高亮与复制按钮在 DOM 更新后异步执行
-  void Promise.resolve().then(() => {
+  void nextTick().then(() => {
     void enhanceCodeBlocks()
   })
 
@@ -121,10 +125,22 @@ function runRender(): void {
 onMounted(runRender)
 
 watch(
-  () => [props.source, props.options] as const,
+  () => props.source,
   () => {
     runRender()
   },
+)
+
+/**
+ * options 是对象 props，引用变了才需要重渲染
+ * 单独一个 watch，避免和 source 的 watch 混在一起时数组每次都是新引用
+ */
+watch(
+  () => props.options,
+  () => {
+    runRender()
+  },
+  { deep: true },
 )
 </script>
 
@@ -133,7 +149,6 @@ watch(
     <div v-if="loading" class="markdown-view__skeleton">
       <span class="markdown-view__skeleton-line markdown-view__skeleton-line--title" />
       <span class="markdown-view__skeleton-line" />
-      <span class="markdown-view__skeleton-line" />
       <span class="markdown-view__skeleton-line markdown-view__skeleton-line--short" />
     </div>
 
@@ -141,15 +156,24 @@ watch(
       <!--
         v-html 只用于经过 markdownPipeline（含 DOMPurify 清洗）产出的 HTML
         禁止任何未经管线的 HTML 走 v-html
+
+        mermaid 代码块已被管线替换成 .mermaid-slot 占位容器，
+        MermaidBlock 通过 data-mermaid-index 找到自己的位置并原位渲染，
+        不会出现「原始代码块 + 图表」同时显示的情况
       -->
       <!-- eslint-disable-next-line vue/no-v-html -->
       <div ref="rootRef" class="markdown-body" v-html="html" />
 
-      <!-- mermaid 块单独渲染，组件内部按需懒加载 mermaid -->
+      <!--
+        mermaid 渲染单元：组件内部按需懒加载 mermaid，
+        页面没有 mermaid 代码块时 mermaid 的代码根本不会被下载
+      -->
       <MermaidBlock
         v-for="block in mermaidBlocks"
         :key="block.index"
         :source="block.source"
+        :index="block.index"
+        :container="rootRef"
       />
     </template>
   </div>
@@ -177,37 +201,5 @@ watch(
 
 .markdown-view__skeleton-line--short {
   width: 60%;
-}
-</style>
-
-<style>
-/*
- * 复制按钮与代码块的定位样式放在全局：
- * 按钮由 JS 动态插入，不受 scoped 约束
- */
-.markdown-body pre {
-  position: relative;
-}
-
-.markdown-body .code-copy-btn {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg-surface);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-micro);
-  line-height: 1.4;
-  cursor: pointer;
-  transition:
-    color var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard);
-}
-
-.markdown-body .code-copy-btn:hover {
-  border-color: var(--color-primary-light-7);
-  color: var(--color-primary);
 }
 </style>

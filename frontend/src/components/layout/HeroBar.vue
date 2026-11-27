@@ -18,14 +18,14 @@ const props = withDefaults(
   { loading: false },
 )
 
-const siteName = computed(() => props.config?.site_name || '我的站点')
+const siteName = computed(() => props.config?.siteName || '我的站点')
 const slogan = computed(() => {
   const raw = props.config?.slogan
   if (!raw) return ''
   // 设计要求 Slogan 最多 60 字，超出部分省略
   return truncate(raw, 60)
 })
-const avatarUrl = computed(() => props.config?.avatar_url ?? null)
+const avatarUrl = computed(() => props.config?.avatarUrl ?? null)
 const siteInitial = computed(() => initialOf(siteName.value))
 </script>
 

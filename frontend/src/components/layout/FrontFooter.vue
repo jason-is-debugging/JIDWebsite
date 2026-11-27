@@ -15,14 +15,14 @@ const props = defineProps<{
 
 /** 版权文案：配置为空时用自动值 */
 const copyright = computed(() => {
-  const custom = props.config.footer_copyright?.trim()
+  const custom = props.config.footerCopyright?.trim()
   if (custom) return custom
-  return `© ${currentYear()} ${props.config.site_name}`
+  return `© ${currentYear()} ${props.config.siteName}`
 })
 
 /** 社交链接按 sort_order 升序 */
 const links = computed(() =>
-  [...props.config.social_links].sort((a, b) => a.sort_order - b.sort_order),
+  [...props.config.socialLinks].sort((a, b) => a.sortOrder - b.sortOrder),
 )
 </script>
 
@@ -32,13 +32,13 @@ const links = computed(() =>
       <span class="front-footer__copyright">{{ copyright }}</span>
 
       <a
-        v-if="config.icp_number"
+        v-if="config.icpNumber"
         class="front-footer__icp"
         href="https://beian.miit.gov.cn/"
         target="_blank"
         rel="noopener noreferrer"
       >
-        {{ config.icp_number }}
+        {{ config.icpNumber }}
       </a>
 
       <nav v-if="links.length > 0" class="front-footer__social" aria-label="社交链接">

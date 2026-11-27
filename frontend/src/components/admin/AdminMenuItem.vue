@@ -82,11 +82,23 @@ const isActive = computed(() => {
   color: var(--color-text-primary);
 }
 
-/* 选中态：主色浅 9 底 + 主色文字 + 左侧 3px 主色竖条 */
+/* 选中态：浅主色底 + 左侧 3px 主色竖条（设计稿 P13） */
 .admin-menu-item--active {
+  position: relative;
   background-color: var(--color-primary-light-9);
   color: var(--color-primary);
   font-weight: 500;
+}
+
+.admin-menu-item--active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background-color: var(--color-primary);
 }
 
 .admin-menu-item--active:hover {

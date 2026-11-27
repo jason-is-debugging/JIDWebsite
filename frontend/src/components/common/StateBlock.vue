@@ -7,8 +7,13 @@
 
 withDefaults(
   defineProps<{
-    /** 三态之一，三者互斥只渲染一种 */
-    status: 'loading' | 'empty' | 'error'
+    /**
+     * 三态之一，外加 'ready' 表示有数据
+     *
+     * 'ready' 时只渲染默认 slot —— 调用方数据到手后传 'ready'，
+     * 不用再套一层 v-if，组件自己管三态切换
+     */
+    status: 'loading' | 'empty' | 'error' | 'ready'
     /** 空态 / 错误态的补充说明 */
     message?: string
     /** 骨架行数 */

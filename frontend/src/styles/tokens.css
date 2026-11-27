@@ -1,6 +1,7 @@
 /*
  * 设计令牌 —— 全站唯一的颜色 / 间距 / 字号 / 圆角 / 阴影来源
  *
+ * 严格对齐 agent_outputs/ui-designer/设计基调.md 的令牌表。
  * 组件里一律用 var(--xxx)，不写死具体值。
  * 改这里 = 改全站视觉，不需要动组件代码。
  */
@@ -8,39 +9,50 @@
 :root {
   /* ---------- 主色（靛蓝） ---------- */
   --color-primary: #4f46e5;
-  --color-primary-hover: #4338ca;
-  --color-primary-light-3: #a5b4fc;
-  --color-primary-light-5: #c7d2fe;
-  --color-primary-light-7: #e0e7ff;
-  --color-primary-light-8: #eef2ff;
-  --color-primary-light-9: #f5f7ff;
+  --color-primary-hover: #3f38b7;
+  --color-primary-light-3: #847eed;
+  --color-primary-light-5: #a7a3f2;
+  --color-primary-light-7: #cac8f7;
+  --color-primary-light-8: #d7dafa;
+  --color-primary-light-9: #eeecfd;
 
-  /* ---------- 辅助色 ---------- */
-  --color-success: #16a34a;
-  --color-success-light-9: #f0fdf4;
-  --color-warning: #d97706;
-  --color-warning-light-9: #fffbeb;
-  --color-danger: #dc2626;
-  --color-danger-light-9: #fef2f2;
-  --color-info: #0891b2;
+  /* ---------- 强调色（青绿） ----------
+   * 使用纪律：单个页面内不超过 3 处；后台界面不用强调色
+   */
+  --color-accent: #0ea5a4;
+  --color-accent-hover: #0b8483;
+  --color-accent-light-5: #86d2d1;
+  --color-accent-light-9: #e8f0f2;
 
-  /* ---------- 文本 ---------- */
-  --color-text-primary: #1f2937;
-  --color-text-regular: #374151;
-  --color-text-secondary: #6b7280;
-  --color-text-placeholder: #9ca3af;
-  --color-text-inverse: #ffffff;
+  /* ---------- 语义色 ----------
+   * 语义不可挪用：绿=公开/成功，橙=私有/警告，红=危险/错误，灰=信息
+   */
+  --color-success: #67c23a;
+  --color-success-light-9: #f0f9eb;
+  --color-warning: #e6a23c;
+  --color-warning-light-9: #fdf6ec;
+  --color-danger: #f56c6c;
+  --color-danger-light-9: #fef0f0;
+  --color-info: #909399;
+  --color-info-light-9: #f4f4f5;
+  /* Element Plus 的链接色，与主色区分开（用于纯文字链接） */
+  --color-inherit: #409eff;
 
-  /* ---------- 背景 ---------- */
-  --color-bg-base: #f8fafc;
+  /* ---------- 中性色阶 ---------- */
+  --color-bg-base: #f7f8fa;
   --color-bg-surface: #ffffff;
-  --color-bg-subtle: #f1f5f9;
-  --color-bg-muted: #e2e8f0;
-
-  /* ---------- 边框 ---------- */
-  --color-border-lighter: #f1f5f9;
-  --color-border-light: #e2e8f0;
-  --color-border: #cbd5e1;
+  --color-bg-subtle: #f2f3f5;
+  --color-bg-elevated: #ffffff;
+  --color-border-lighter: #f2f3f5;
+  --color-border-light: #e4e7ed;
+  --color-border: #dcdfe6;
+  --color-border-strong: #c0c4cc;
+  --color-text-primary: #303133;
+  --color-text-regular: #606266;
+  --color-text-secondary: #909399;
+  --color-text-placeholder: #a8abb2;
+  --color-text-inverse: #ffffff;
+  --color-overlay: rgb(16 24 40 / 55%);
 
   /* ---------- 间距（4px 基数） ---------- */
   --space-1: 4px;
@@ -52,15 +64,24 @@
   --space-7: 48px;
   --space-8: 64px;
 
-  /* ---------- 字号 ---------- */
-  --font-size-micro: 12px;
-  --font-size-caption: 13px;
-  --font-size-body: 14px;
-  --font-size-body-lg: 16px;
+  /* ---------- 字号与行高 ---------- */
+  --font-size-display: 32px;
   --font-size-h1: 28px;
   --font-size-h2: 24px;
   --font-size-h3: 20px;
-  --font-size-display: 36px;
+  --font-size-body-lg: 16px;
+  --font-size-body: 14px;
+  --font-size-caption: 13px;
+  --font-size-micro: 12px;
+
+  --line-height-display: 40px;
+  --line-height-h1: 36px;
+  --line-height-h2: 32px;
+  --line-height-h3: 28px;
+  --line-height-body-lg: 28px;
+  --line-height-body: 22px;
+  --line-height-caption: 20px;
+  --line-height-micro: 18px;
 
   /* ---------- 字体 ---------- */
   --font-sans:
@@ -71,24 +92,33 @@
 
   /* ---------- 圆角 ---------- */
   --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
-  --radius-full: 999px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
 
-  /* ---------- 阴影 ---------- */
-  --shadow-1: 0 1px 2px rgb(15 23 42 / 6%);
-  --shadow-2: 0 2px 8px rgb(15 23 42 / 8%);
-  --shadow-3: 0 4px 16px rgb(15 23 42 / 10%);
+  /* ---------- 阴影（三级）
+   * 卡片默认不投影，只用 1px 边框；hover 加深边框，不叠加阴影
+   */
+  --shadow-1: 0 1px 2px rgb(16 24 40 / 5%);
+  --shadow-2: 0 4px 16px rgb(16 24 40 / 8%);
+  --shadow-3: 0 12px 40px rgb(16 24 40 / 16%);
 
   /* ---------- 动效 ---------- */
-  --duration-fast: 150ms;
-  --duration-base: 250ms;
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
 
   /* ---------- 布局 ---------- */
-  --layout-content-max: 1200px;
+  --layout-content-max: 1120px;
+  --layout-reading-max: 720px;
+  --layout-sidebar-width: 224px;
+  --layout-sidebar-collapsed-width: 64px;
   --layout-header-height: 64px;
   --layout-admin-header-height: 56px;
-  --layout-sidebar-width: 220px;
-  --layout-sidebar-collapsed-width: 64px;
+  --layout-control-height: 32px;
+
+  /* ---------- 浮层层级 ---------- */
+  --layout-z-drawer: 2000;
+  --layout-z-modal: 2100;
+  --layout-z-toast: 3000;
 }

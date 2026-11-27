@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { createAdmin } from '@/api/auth'
+import { createAdmin } from '@/api/setup'
 import { useSessionStore } from '@/stores/session'
 import { useSetupStore } from '@/stores/setup'
 import { ApiCode, ApiError } from '@/types/common'
@@ -21,16 +21,21 @@ const setupStore = useSetupStore()
 const form = reactive({
   username: '',
   password: '',
-  password_confirm: '',
+  passwordConfirm: '',
 })
 
 /** 顶部汇总错误 */
 const errorMessage = ref('')
-/** 字段级错误 */
-const fieldErrors = reactive<Record<string, string>>({
+/**
+ * 字段级错误
+ *
+ * 用具名接口而非 Record<string, string> ——
+ * 模板里 `fieldErrors.xxx` 才能有精确类型
+ */
+const fieldErrors = reactive({
   username: '',
   password: '',
-  password_confirm: '',
+  passwordConfirm: '',
 })
 /** 提交中 */
 const submitting = ref(false)
@@ -58,8 +63,10 @@ function validateUsername(): string {
 
 /**
  * 密码强度判定
- * 规则来自契约 §3.3.2：8–72 字符，必须同时含字母和数字，不可含空白字符
- * UI 强度条按更细的三档展示，但提交门槛仍是契约的 8 位
+ *
+ * 规则来自设计稿 §3.8：长度 ≥12 且含字母数字 → 强；≥10 → 中；否则 弱
+ * 提交门槛另按接口契约：8–72 字符，必须同时含字母和数字
+ * UI 强度条按三档展示，提交门槛仍是契约的 8 位
  */
 const passwordStrength = computed<'none' | 'weak' | 'medium' | 'strong'>(() => {
   const value = form.password
@@ -67,14 +74,9 @@ const passwordStrength = computed<'none' | 'weak' | 'medium' | 'strong'>(() => {
 
   const hasLetter = /[A-Za-z]/.test(value)
   const hasDigit = /\d/.test(value)
-  let score = 0
-  if (value.length >= 8) score += 1
-  if (value.length >= 12) score += 1
-  if (hasLetter && hasDigit) score += 1
-  if (value.length >= 16 && /[^A-Za-z0-9]/.test(value)) score += 1
 
-  if (score >= 3) return 'strong'
-  if (score === 2) return 'medium'
+  if (value.length >= 12 && hasLetter && hasDigit) return 'strong'
+  if (value.length >= 10) return 'medium'
   return 'weak'
 })
 
@@ -83,8 +85,7 @@ const passwordStrengthText = computed(() => {
   const value = form.password
   if (!value) return ''
   const issues: string[] = []
-  if (value.length < 8) issues.push('至少 8 位')
-  else if (value.length < 10) issues.push('建议 10 位以上')
+  if (value.length < 10) issues.push('至少 10 位')
   if (!/[A-Za-z]/.test(value)) issues.push('需包含字母')
   if (!/\d/.test(value)) issues.push('需包含数字')
   if (/\s/.test(value)) issues.push('不能包含空格')
@@ -104,16 +105,16 @@ function validatePassword(): string {
 }
 
 function validateConfirm(): string {
-  if (!form.password_confirm) return '请再次输入密码'
-  if (form.password_confirm !== form.password) return '两次输入的密码不一致'
+  if (!form.passwordConfirm) return '请再次输入密码'
+  if (form.passwordConfirm !== form.password) return '两次输入的密码不一致'
   return ''
 }
 
 /** 失焦时校验单个字段 */
-function validateField(field: 'username' | 'password' | 'password_confirm'): void {
+function validateField(field: 'username' | 'password' | 'passwordConfirm'): void {
   if (field === 'username') fieldErrors.username = validateUsername()
   else if (field === 'password') fieldErrors.password = validatePassword()
-  else fieldErrors.password_confirm = validateConfirm()
+  else fieldErrors.passwordConfirm = validateConfirm()
 }
 
 /** 提交初始化 */
@@ -122,9 +123,9 @@ async function handleSubmit(): Promise<void> {
   errorMessage.value = ''
   fieldErrors.username = validateUsername()
   fieldErrors.password = validatePassword()
-  fieldErrors.password_confirm = validateConfirm()
+  fieldErrors.passwordConfirm = validateConfirm()
 
-  if (fieldErrors.username || fieldErrors.password || fieldErrors.password_confirm) {
+  if (fieldErrors.username || fieldErrors.password || fieldErrors.passwordConfirm) {
     errorMessage.value = '请先修正表单中的问题'
     return
   }
@@ -134,7 +135,7 @@ async function handleSubmit(): Promise<void> {
     const result = await createAdmin({
       username: form.username.trim(),
       password: form.password,
-      password_confirm: form.password_confirm,
+      passwordConfirm: form.passwordConfirm,
     })
 
     // 契约：初始化接口直接返回 token，自动登录，不需要再去登录页输一次密码
@@ -144,9 +145,9 @@ async function handleSubmit(): Promise<void> {
         id: result.id,
         username: result.username,
         role: 'admin',
-        created_at: result.created_at,
+        createdAt: result.createdAt,
       },
-      result.expires_at,
+      result.expiresAt,
     )
     setupStore.markInitialized(result.username)
     ElMessage.success('初始化完成，已自动登录')
@@ -158,7 +159,12 @@ async function handleSubmit(): Promise<void> {
   }
 }
 
-/** 区分错误码给出不同表现 */
+/**
+ * 区分错误码给出不同表现
+ *
+ * 后端的字段级错误（契约 §1.2.1）优先按 `field` 点号路径映射到具体输入框。
+ * `field` 保持后端原始路径**不做 camelCase 转换**（契约 §1.8）
+ */
 function handleSetupError(err: unknown): void {
   if (!(err instanceof ApiError)) {
     errorMessage.value = '初始化失败，请稍后再试'
@@ -179,6 +185,27 @@ function handleSetupError(err: unknown): void {
   if (code === ApiCode.USERNAME_TAKEN) {
     fieldErrors.username = err.message || '该用户名已被占用'
     errorMessage.value = err.message || '该用户名已被占用'
+    return
+  }
+
+  // 字段级错误 —— 按后端原始路径映射
+  if (err.fieldErrors?.length) {
+    for (const item of err.fieldErrors) {
+      switch (item.field) {
+        case 'username':
+          fieldErrors.username = item.message
+          break
+        case 'password':
+          fieldErrors.password = item.message
+          break
+        case 'password_confirm':
+          fieldErrors.passwordConfirm = item.message
+          break
+        default:
+          break
+      }
+    }
+    errorMessage.value = err.message || '输入内容不符合要求'
     return
   }
 
@@ -203,87 +230,80 @@ function handleSetupError(err: unknown): void {
       <h1 class="setup-view__title">初始化站点</h1>
       <p class="setup-view__subtitle">创建唯一的管理员账号</p>
 
-      <el-alert
-        v-if="errorMessage"
-        :title="errorMessage"
-        type="error"
-        :closable="false"
-        show-icon
-        class="setup-view__alert"
-      />
-
-      <el-form class="setup-view__form" label-position="top" @submit.prevent="handleSubmit">
-        <el-form-item label="用户名" :error="fieldErrors.username">
+      <el-form label-position="top" :model="form" @submit.prevent="handleSubmit">
+        <el-form-item label="用户名" prop="username" :error="fieldErrors.username" required>
           <el-input
             v-model="form.username"
-            placeholder="3–32 个字符，字母、数字、下划线或短横线"
+            placeholder="3–32 位字母、数字、下划线或短横线"
+            maxlength="32"
             autocomplete="username"
-            size="large"
-            :prefix-icon="'User'"
             :disabled="submitting"
             @blur="validateField('username')"
             @input="fieldErrors.username = ''"
           />
         </el-form-item>
 
-        <el-form-item label="密码" :error="fieldErrors.password">
+        <el-form-item label="密码" prop="password" :error="fieldErrors.password" required>
           <el-input
             v-model="form.password"
             type="password"
             placeholder="至少 8 位，需同时包含字母和数字"
+            maxlength="72"
             autocomplete="new-password"
-            size="large"
             show-password
-            :prefix-icon="'Lock'"
             :disabled="submitting"
             @blur="validateField('password')"
             @input="fieldErrors.password = ''"
           />
 
           <!-- 密码强度条 -->
-          <div class="setup-view__strength">
-            <div class="setup-view__strength-bar">
+          <div v-if="form.password" class="setup-view__strength">
+            <div class="setup-view__strength-bars">
               <span
-                class="setup-view__strength-segment"
-                :class="`setup-view__strength-segment--${passwordStrength}`"
-              />
-              <span
-                class="setup-view__strength-segment"
-                :class="`setup-view__strength-segment--${passwordStrength}`"
-              />
-              <span
-                class="setup-view__strength-segment"
-                :class="`setup-view__strength-segment--${passwordStrength}`"
+                v-for="level in (['weak', 'medium', 'strong'] as const)"
+                :key="level"
+                class="setup-view__strength-bar"
+                :class="`setup-view__strength-bar--${level}`"
+                :data-active="
+                  passwordStrength === 'strong' ||
+                  (passwordStrength === 'medium' && level !== 'weak') ||
+                  (passwordStrength === 'weak' && level === 'weak')
+                "
               />
             </div>
             <span class="setup-view__strength-text">{{ passwordStrengthText }}</span>
           </div>
         </el-form-item>
 
-        <el-form-item label="确认密码" :error="fieldErrors.password_confirm">
+        <el-form-item
+          label="确认密码"
+          prop="passwordConfirm"
+          :error="fieldErrors.passwordConfirm"
+          required
+        >
           <el-input
-            v-model="form.password_confirm"
+            v-model="form.passwordConfirm"
             type="password"
             placeholder="再次输入密码"
+            maxlength="72"
             autocomplete="new-password"
-            size="large"
             show-password
-            :prefix-icon="'Lock'"
             :disabled="submitting"
-            @blur="validateField('password_confirm')"
-            @input="fieldErrors.password_confirm = ''"
-            @keyup.enter="handleSubmit"
+            @blur="validateField('passwordConfirm')"
+            @input="fieldErrors.passwordConfirm = ''"
           />
         </el-form-item>
 
+        <!-- 错误提示在按钮下方，不在顶部 -->
+        <p v-if="errorMessage" class="setup-view__error">{{ errorMessage }}</p>
+
         <el-button
           type="primary"
-          size="large"
           class="setup-view__submit"
           :loading="submitting"
           @click="handleSubmit"
         >
-          创建管理员账号
+          创建管理员并完成初始化
         </el-button>
       </el-form>
     </div>
@@ -296,7 +316,7 @@ function handleSetupError(err: unknown): void {
   align-items: center;
   justify-content: center;
   min-height: 100vh;
-  padding: var(--space-6) var(--space-5);
+  padding: var(--space-5);
   background-color: var(--color-bg-base);
 }
 
@@ -310,20 +330,23 @@ function handleSetupError(err: unknown): void {
   box-shadow: var(--shadow-3);
 }
 
-/* 橙底 + 橙左边框的警告条 */
 .setup-view__warning {
   display: flex;
   gap: var(--space-3);
-  padding: var(--space-4);
+  padding: var(--space-3) var(--space-4);
   border-left: 3px solid var(--color-warning);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background-color: var(--color-warning-light-9);
 }
 
 .setup-view__warning-icon {
   flex-shrink: 0;
-  font-size: 20px;
+  margin-top: 2px;
   color: var(--color-warning);
+}
+
+.setup-view__warning-body {
+  min-width: 0;
 }
 
 .setup-view__warning-title {
@@ -335,15 +358,16 @@ function handleSetupError(err: unknown): void {
 .setup-view__warning-text {
   margin-top: var(--space-1);
   font-size: var(--font-size-caption);
-  line-height: 20px;
+  line-height: var(--line-height-caption);
   color: var(--color-text-regular);
 }
 
 .setup-view__title {
   margin-top: var(--space-5);
-  font-size: var(--font-size-h2);
+  font-size: var(--font-size-h1);
   font-weight: 600;
-  line-height: 32px;
+  line-height: var(--line-height-h1);
+  color: var(--color-text-primary);
 }
 
 .setup-view__subtitle {
@@ -353,70 +377,50 @@ function handleSetupError(err: unknown): void {
   color: var(--color-text-secondary);
 }
 
-.setup-view__alert {
-  margin-bottom: var(--space-4);
-}
-
-.setup-view__form {
-  display: flex;
-  flex-direction: column;
-}
-
 .setup-view__strength {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  width: 100%;
+  gap: var(--space-2);
   margin-top: var(--space-2);
 }
 
-.setup-view__strength-bar {
+.setup-view__strength-bars {
   display: flex;
   gap: var(--space-1);
-  flex: 1;
 }
 
-.setup-view__strength-segment {
-  flex: 1;
+.setup-view__strength-bar {
+  width: 28px;
   height: 4px;
   border-radius: var(--radius-sm);
-  background-color: var(--color-bg-subtle);
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  background-color: var(--color-border-light);
 }
 
-.setup-view__strength-segment--weak {
+.setup-view__strength-bar--weak[data-active='true'] {
   background-color: var(--color-danger);
 }
 
-.setup-view__strength-segment--medium {
+.setup-view__strength-bar--medium[data-active='true'] {
   background-color: var(--color-warning);
 }
 
-.setup-view__strength-segment--strong {
+.setup-view__strength-bar--strong[data-active='true'] {
   background-color: var(--color-success);
 }
 
 .setup-view__strength-text {
-  flex-shrink: 0;
   font-size: var(--font-size-micro);
   color: var(--color-text-secondary);
 }
 
-.setup-view__submit {
-  width: 100%;
-  margin-top: var(--space-2);
+.setup-view__error {
+  margin-bottom: var(--space-3);
+  font-size: var(--font-size-caption);
+  color: var(--color-danger);
 }
 
-@media (max-width: 767px) {
-  .setup-view {
-    background-color: var(--color-bg-surface);
-  }
-
-  .setup-view__card {
-    max-width: none;
-    padding: var(--space-5);
-    border: none;
-    box-shadow: none;
-  }
+.setup-view__submit {
+  width: 100%;
+  height: var(--layout-control-height);
 }
 </style>

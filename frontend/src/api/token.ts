@@ -1,4 +1,4 @@
-import { ApiCode, type ApiEnvelope } from '@/types/common'
+import { ApiCode, type ApiEnvelope, type ApiFieldError } from '@/types/common'
 
 /** 令牌存取键：与后端约定的 Bearer 通道配合，Cookie 通道由浏览器自动携带 */
 const TOKEN_STORAGE_KEY = 'jid_session_token'
@@ -89,6 +89,26 @@ export function redirectToLogin(target: string): void {
   redirectImpl?.(target)
 }
 
+/**
+ * 解析字段级错误数组 —— 契约 §1.2.1
+ *
+ * - `errors` **可选**：后端没做字段级定位时整个字段不出现（不是空数组）
+ * - `field` 保持后端**原始点号路径**（`social_links[2].url`），
+ *   契约 §1.8 明确豁免键名转换 —— 转了就与后端校验路径对不上，字段级高亮会静默失效
+ */
+function parseFieldErrors(raw: unknown): ApiFieldError[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const result: ApiFieldError[] = []
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) continue
+    const candidate = item as Partial<ApiFieldError>
+    if (typeof candidate.field !== 'string' || typeof candidate.message !== 'string') continue
+    result.push({ field: candidate.field, message: candidate.message })
+  }
+  // 解析出来是空数组时视为"没有字段级信息"，返回 undefined 与契约的"整个字段不出现"一致
+  return result.length > 0 ? result : undefined
+}
+
 /** 从失败响应里解析出统一响应体；不是契约格式时返回 null */
 export function parseEnvelope(body: unknown): ApiEnvelope<unknown> | null {
   if (typeof body !== 'object' || body === null) return null
@@ -99,5 +119,6 @@ export function parseEnvelope(body: unknown): ApiEnvelope<unknown> | null {
     message: typeof candidate.message === 'string' ? candidate.message : '',
     data: candidate.data ?? null,
     request_id: typeof candidate.request_id === 'string' ? candidate.request_id : undefined,
+    errors: parseFieldErrors(candidate.errors),
   }
 }

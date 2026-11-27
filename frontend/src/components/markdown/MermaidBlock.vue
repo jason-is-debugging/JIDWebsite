@@ -6,11 +6,19 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
  *
  * 懒加载策略：只有真正存在 mermaid 块时才动态 import mermaid，
  * 页面没有 mermaid 代码块时 mermaid 的代码根本不会被下载
+ *
+ * 渲染位置：管线把 mermaid 代码块替换成了 `.mermaid-slot` 占位容器，
+ * 本组件通过 `data-mermaid-index` 找到占位容器，把 SVG 塞进去 ——
+ * 图表出现在代码块的**原位**，不会出现「原始代码块 + 图表」同时显示的情况
  */
 
 const props = defineProps<{
   /** mermaid 源码 */
   source: string
+  /** 本块在页面中的顺序号，对应占位容器的 data-mermaid-index */
+  index: number
+  /** 承载 markdown HTML 的容器元素 */
+  container?: HTMLElement | null
 }>()
 
 /** mermaid 的动态 import 与初始化用同一个 promise 缓存，避免每块都初始化 */
@@ -82,7 +90,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="mermaid-block" :class="{ 'mermaid-block--failed': failed }">
+  <div
+    class="mermaid-block"
+    :class="{ 'mermaid-block--failed': failed }"
+    :data-mermaid-index="index"
+  >
     <div v-if="rendering" class="mermaid-block__loading">图表加载中…</div>
 
     <!-- eslint-disable-next-line vue/no-v-html -- 只渲染 mermaid 自己产出的 SVG -->

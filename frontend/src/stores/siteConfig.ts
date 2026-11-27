@@ -37,7 +37,7 @@ export const useSiteConfigStore = defineStore('siteConfig', () => {
       try {
         const result = await getPublishedConfig()
         config.value = result
-        siteName.value = result.site_name || '我的站点'
+        siteName.value = result.siteName || '我的站点'
         notPublished.value = false
         loadError.value = null
       } catch (err) {

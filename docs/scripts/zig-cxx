@@ -1,0 +1,10 @@
+#!/bin/sh
+# 同 zig-cc，但走 C++ 前端。cc-rs 传的 --target=<rust-target> zig 认不得，过滤掉。
+args=""
+for a in "$@"; do
+  case "$a" in
+    --target=x86_64-unknown-linux-musl) ;;
+    *) args="$args $a" ;;
+  esac
+done
+exec zig c++ $args

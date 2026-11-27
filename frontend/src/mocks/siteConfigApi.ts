@@ -1,6 +1,10 @@
 import { USE_MOCK } from '@/mocks'
 import { mockPublicConfig, mockDraftConfig } from '@/mocks/siteConfig'
-import type { DraftSiteConfig, PublicSiteConfig } from '@/types/siteConfig'
+import type {
+  DraftSiteConfig,
+  PublicSiteConfig,
+  SiteAssetUploadResponse,
+} from '@/types/siteConfig'
 
 /**
  * 站点配置的 mock 数据源
@@ -27,14 +31,14 @@ export function mockGetDraftConfig(): DraftSiteConfig {
 export function mockSaveDraftConfig(): {
   version: number
   status: 'draft'
-  saved_at: string
-  has_unpublished_changes: boolean
+  savedAt: string
+  hasUnpublishedChanges: boolean
 } {
   return {
     version: mockDraftConfig.version + 1,
     status: 'draft',
-    saved_at: new Date().toISOString(),
-    has_unpublished_changes: true,
+    savedAt: new Date().toISOString(),
+    hasUnpublishedChanges: true,
   }
 }
 
@@ -42,25 +46,25 @@ export function mockSaveDraftConfig(): {
 export function mockPublishConfig(): {
   version: number
   status: 'published'
-  published_at: string
-  updated_at: string
+  publishedAt: string
+  updatedAt: string
 } {
   const now = new Date().toISOString()
   mockPublicConfig.version += 1
   mockPublicConfig.status = 'published'
-  mockPublicConfig.published_at = now
-  mockPublicConfig.updated_at = now
-  mockPublicConfig.about_md = mockDraftConfig.about_md
-  mockPublicConfig.site_name = mockDraftConfig.site_name
+  mockPublicConfig.publishedAt = now
+  mockPublicConfig.updatedAt = now
+  mockPublicConfig.aboutMd = mockDraftConfig.aboutMd
+  mockPublicConfig.siteName = mockDraftConfig.siteName
   mockPublicConfig.slogan = mockDraftConfig.slogan
   mockPublicConfig.email = mockDraftConfig.email
-  mockPublicConfig.social_links = mockDraftConfig.social_links.map((link) => ({ ...link }))
+  mockPublicConfig.socialLinks = mockDraftConfig.socialLinks.map((link) => ({ ...link }))
 
   return {
     version: mockPublicConfig.version,
     status: 'published',
-    published_at: now,
-    updated_at: now,
+    publishedAt: now,
+    updatedAt: now,
   }
 }
 
@@ -69,20 +73,46 @@ export function mockResetDraftConfig(): {
   version: number
   status: 'draft'
   source: 'published'
-  reset_at: string
+  resetAt: string
 } {
   mockDraftConfig.version = mockPublicConfig.version
   mockDraftConfig.status = 'draft'
   mockDraftConfig.source = 'published'
-  mockDraftConfig.has_unpublished_changes = false
-  mockDraftConfig.site_name = mockPublicConfig.site_name
-  mockDraftConfig.about_md = mockPublicConfig.about_md
+  mockDraftConfig.hasUnpublishedChanges = false
+  mockDraftConfig.siteName = mockPublicConfig.siteName
+  mockDraftConfig.aboutMd = mockPublicConfig.aboutMd
 
   return {
     version: mockDraftConfig.version,
     status: 'draft',
     source: 'published',
-    reset_at: new Date().toISOString(),
+    resetAt: new Date().toISOString(),
+  }
+}
+
+/**
+ * 上传站点素材 —— mock 下生成一个假路径
+ *
+ * url 已以 /api/ 开头，与真实接口一致（契约 §3.6.1）
+ */
+export function mockUploadSiteAsset(file: File): SiteAssetUploadResponse {
+  const now = new Date()
+  const yyyy = String(now.getFullYear())
+  const mm = String(now.getMonth() + 1).padStart(2, '0')
+  const dd = String(now.getDate()).padStart(2, '0')
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? 'png'
+  const filename = `sa_${Math.random().toString(16).slice(2, 18)}.${ext}`
+  const path = `${yyyy}/${mm}/${dd}/${filename}`
+
+  return {
+    url: `/api/site-assets/${path}`,
+    path,
+    filename,
+    mime: file.type || 'image/png',
+    size: file.size,
+    // 契约明确 width / height 探测失败时为 null，前端不得依赖它们做逻辑判断
+    width: null,
+    height: null,
   }
 }
 

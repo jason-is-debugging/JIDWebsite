@@ -46,7 +46,7 @@ export const useSessionStore = defineStore('session', () => {
    */
   async function login(username: string, password: string): Promise<void> {
     const result = await loginApi({ username, password })
-    setSession(result.token, result.admin, result.expires_at)
+    setSession(result.token, result.admin, result.expiresAt)
   }
 
   /**
@@ -63,16 +63,20 @@ export const useSessionStore = defineStore('session', () => {
         id: result.id,
         username: result.username,
         role: result.role,
-        created_at: result.created_at,
+        createdAt: result.createdAt,
       }
-      expiresAt.value = result.session.expires_at
+      expiresAt.value = result.session.expiresAt
       status.value = 'authenticated'
       return true
     } catch (err) {
       // 只有会话失效类错误才清 token；网络故障不清，保留下次重试的机会
       if (err instanceof ApiError) {
         const code = normalizeCode(err.code)
-        if (code === ApiCode.UNAUTHENTICATED || code === ApiCode.SESSION_EXPIRED || code === ApiCode.TOKEN_INVALID) {
+        if (
+          code === ApiCode.UNAUTHENTICATED ||
+          code === ApiCode.SESSION_EXPIRED ||
+          code === ApiCode.TOKEN_INVALID
+        ) {
           clearSession()
         }
       }

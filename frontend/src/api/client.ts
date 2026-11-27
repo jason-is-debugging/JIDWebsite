@@ -8,12 +8,18 @@ import {
   readToken,
   redirectToLogin,
 } from '@/api/token'
+import { toCamelCaseKeys, toSnakeCaseBody } from '@/utils/case'
 
 /**
  * 全站唯一的 axios 实例
  * - baseURL 固定为 /api，与契约 §1.1 一致
  * - withCredentials 打开 Cookie 通道（契约 §1.3 主通道）
  * - 响应拦截器统一解包、归一错误、处理 401
+ *
+ * **键名转换边界（契约 §1.8）**：
+ * - 请求方向：请求体 camelCase → snake_case
+ * - 响应方向：data 的键名 snake_case → camelCase
+ * - `errors[]` 与 `request_id` **豁免**，原样透传
  */
 export const http: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? '/api',
@@ -30,6 +36,13 @@ http.interceptors.request.use((config) => {
   if (token) {
     config.headers.set('Authorization', `Bearer ${token}`)
   }
+
+  // 请求体 camelCase → snake_case（契约 §1.8）
+  // FormData / URLSearchParams 等直接跳过 —— 它们的键名由协议约定，不能转
+  if (config.data !== undefined && config.data !== null) {
+    config.data = toSnakeCaseBody(config.data)
+  }
+
   return config
 })
 
@@ -40,10 +53,12 @@ http.interceptors.response.use(
     if (!envelope) return response.data
 
     if (envelope.code === ApiCode.OK) {
-      return envelope.data
+      // data 的键名 snake_case → camelCase（契约 §1.8）
+      // 只转键名，值原样保留 —— `aboutMd` 正文里的下划线不受影响
+      return toCamelCaseKeys(envelope.data)
     }
 
-    throw new ApiError(envelope.code, envelope.message, envelope.request_id)
+    throw new ApiError(envelope.code, envelope.message, envelope.request_id, envelope.errors)
   },
   (error: AxiosError<unknown>) => {
     const status = error.response?.status ?? 0
@@ -62,7 +77,7 @@ http.interceptors.response.use(
       }
     }
 
-    return Promise.reject(new ApiError(code, message, requestId))
+    return Promise.reject(new ApiError(code, message, requestId, envelope?.errors))
   },
 )
 

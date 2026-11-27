@@ -1,85 +1,110 @@
-import type { PublicSiteConfig, DraftSiteConfig } from '@/types/siteConfig'
+import type { DraftSiteConfig, PublicSiteConfig } from '@/types/siteConfig'
 
 /**
- * 开发期 mock 的站点配置
- * 仅在 VITE_USE_MOCK 开启时使用，生产构建不会引入这些数据
+ * mock 用的站点配置数据
+ *
+ * 形状与 backend-lead 的契约严格一致 —— api/ 层出口是 camelCase，
+ * mock 也必须是 camelCase，切换 mock / 真实接口时组件不用改
  */
+
+/** 关于页正文 —— 带代码块、表格与 mermaid，用来验证统一渲染组件 */
+const ABOUT_MD = `## 你好
+
+这是一个个人综合站点，包含**技术博客**、**文件分享**与**个人主页**三块。
+
+### 代码示例
+
+\`\`\`ts
+interface Greeting {
+  name: string
+}
+
+function greet(g: Greeting): string {
+  return \`你好，\${g.name}\`
+}
+\`\`\`
+
+### 架构图
+
+\`\`\`mermaid
+graph TD
+  A[浏览器] --> B[Vue 3 前端]
+  B --> C[Rust 后端]
+  C --> D[(数据库)]
+  C --> E[网盘存储]
+\`\`\`
+
+### 技术栈
+
+| 层 | 选型 |
+| --- | --- |
+| 前端 | Vue 3 + TypeScript |
+| 后端 | Rust + Axum |
+| 数据库 | 外部独立服务 |
+
+> 一句题外话：这里渲染的就是和博客详情完全一致的 Markdown 管线。
+`
+
+/** 已发布配置 */
 export const mockPublicConfig: PublicSiteConfig = {
-  version: 1,
+  version: 3,
   status: 'published',
-  published_at: '2026-11-27T04:20:00Z',
-  updated_at: '2026-11-27T04:20:00Z',
-  site_name: "JID's Space",
-  logo_url: null,
-  avatar_url: null,
-  slogan: '记录代码、文件与生活',
-  seo_description: 'JID 的个人站点：技术博客、文件分享与个人主页。',
-  footer_copyright: null,
-  icp_number: null,
-  about_md: [
-    '# 关于我',
-    '',
-    '你好，我是 **JID**，一名独立开发者。这里放技术笔记、生活记录和文件。',
-    '',
-    '## 技术栈',
-    '',
-    '- 后端：Rust + Axum + Tokio',
-    '- 前端：Vue 3 + TypeScript + Element Plus',
-    '- 数据库：外部独立安装，以服务形式运行',
-    '',
-    '## 常用语言',
-    '',
-    '```rust',
-    'fn main() {',
-    '    println!("hello, jid");',
-    '}',
-    '```',
-    '',
-    '> 代码块横向滚动不撑破布局。',
-    '',
-    '| 项目 | 说明 |',
-    '| --- | --- |',
-    '| 博客 | 长文、图文、技术文章 |',
-    '| 网盘 | 树形文件管理，公开 / 私有权限 |',
-    '| 主页 | 个人品牌与最新内容聚合 |',
-    '',
-    '```mermaid',
-    'graph LR',
-    '  A[博客] --> B[网盘]',
-    '  B --> C[主页]',
-    '```',
-  ].join('\n'),
+  publishedAt: '2026-11-20T08:00:00Z',
+  updatedAt: '2026-11-25T10:30:00Z',
+  siteName: "JID's Space",
+  logoUrl: null,
+  avatarUrl: null,
+  slogan: '写点代码，存点文件，顺便认识一下。',
+  seoDescription: 'JID 的个人站点：技术博客、文件分享与个人主页。',
+  footerCopyright: '© 2026 JID · Built with Vue 3 & Rust',
+  icpNumber: null,
+  aboutMd: ABOUT_MD,
   email: 'jid@example.com',
-  social_links: [
+  socialLinks: [
     {
+      id: 'sl_9f3a2c1b8d7e6f50',
       name: 'GitHub',
       kind: 'github',
-      url: 'https://github.com/jason',
-      icon: 'mdi:github',
+      url: 'https://github.com/jid',
+      icon: 'github',
       enabled: true,
-      sort_order: 1,
+      sortOrder: 1,
     },
     {
-      name: '邮箱',
+      id: 'sl_1c4b7e2f9a8d3056',
+      name: 'Email',
       kind: 'email',
       url: 'mailto:jid@example.com',
-      icon: 'mdi:email',
+      icon: 'message',
       enabled: true,
-      sort_order: 2,
+      sortOrder: 2,
     },
   ],
   home: {
-    show_blog: true,
-    show_drive: true,
-    blog_count: 5,
-    drive_count: 5,
+    showBlog: true,
+    showDrive: true,
+    blogCount: 5,
+    driveCount: 5,
   },
 }
 
+/** 草稿配置 */
 export const mockDraftConfig: DraftSiteConfig = {
-  ...mockPublicConfig,
+  version: 3,
   status: 'draft',
   source: 'published',
-  published_at: null,
-  has_unpublished_changes: false,
+  publishedAt: '2026-11-20T08:00:00Z',
+  updatedAt: '2026-11-25T10:30:00Z',
+  hasUnpublishedChanges: false,
+  siteName: mockPublicConfig.siteName,
+  logoUrl: mockPublicConfig.logoUrl,
+  avatarUrl: mockPublicConfig.avatarUrl,
+  slogan: mockPublicConfig.slogan,
+  seoDescription: mockPublicConfig.seoDescription,
+  footerCopyright: mockPublicConfig.footerCopyright,
+  icpNumber: mockPublicConfig.icpNumber,
+  aboutMd: mockPublicConfig.aboutMd,
+  email: mockPublicConfig.email,
+  socialLinks: mockPublicConfig.socialLinks.map((link) => ({ ...link })),
+  home: { ...mockPublicConfig.home },
 }

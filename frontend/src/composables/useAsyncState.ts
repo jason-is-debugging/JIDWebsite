@@ -1,76 +1,137 @@
-import { ref, shallowRef, type Ref } from 'vue'
-import { ApiError } from '@/types/common'
-import { messageForCode, normalizeCode } from '@/utils/error'
+import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue'
 
 /**
- * 三态请求状态封装
+ * 异步请求的统一三态封装
  *
- * 把「加载中 / 有数据 / 空 / 错误」四件事收敛到一个对象里，
- * 页面直接绑到 StateBlock 上就行
+ * 阶段一有 3 处需要「加载 / 空 / 错误」三态：
+ * 站点配置加载、关于页正文、后台草稿加载。
+ * 这三处的状态逻辑完全一样，抽出来避免各页面各写一遍。
+ *
+ * **不做**的事：
+ * - 不做自动重试 —— 重试策略各页面不同（有的要重新拉数据，有的只是刷新显示）
+ * - 不做请求竞态处理 —— 切换筛选条件时的竞态由调用方自己用序号丢弃过期响应
  */
+
+/** 三态状态机 */
+export type AsyncStatus = 'idle' | 'loading' | 'success' | 'empty' | 'error'
+
+/** 骨架延迟 —— 超过这个时间才显示骨架，避免快速响应时闪一下 */
+const SKELETON_DELAY_MS = 400
+
+export interface AsyncStateOptions<T> {
+  /**
+   * 判定「空」的函数
+   * 不传则认为任何成功响应都非空
+   */
+  isEmpty?: (data: T) => boolean
+  /** 错误转文案 */
+  toMessage?: (error: unknown) => string
+}
+
 export interface AsyncState<T> {
+  /** 当前状态 */
+  status: Ref<AsyncStatus>
   /** 数据 */
-  data: Ref<T | null>
-  /** 是否正在加载 */
-  loading: Ref<boolean>
-  /** 错误信息，null 表示没有错误 */
+  data: ShallowRef<T | null>
+  /** 错误文案 */
   error: Ref<string | null>
-  /** 是否为空数据 */
-  isEmpty: Ref<boolean>
-  /** 重新加载 */
-  reload: () => Promise<void>
+  /** 是否处于加载中 */
+  loading: ComputedRef<boolean>
+  /** 是否为空 */
+  empty: ComputedRef<boolean>
+  /** 是否出错 */
+  failed: ComputedRef<boolean>
+  /** 是否已经拿到过数据（区分「首次加载」与「后续刷新」） */
+  loaded: ComputedRef<boolean>
+  /** 执行一次请求 */
+  run: (task: () => Promise<T>) => Promise<T | null>
+  /** 重置到初始状态 */
+  reset: () => void
 }
 
 /**
- * 包装一个异步数据请求
- * @param fetcher 取数函数
- * @param isEmpty 判定空数据的函数，默认 null 与空数组算空
+ * 创建异步三态状态
+ *
+ * @example
+ * const state = useAsyncState<PublicSiteConfig>({
+ *   isEmpty: (data) => !data,
+ * })
+ * onMounted(() => state.run(() => getPublishedConfig()))
  */
 export function useAsyncState<T>(
-  fetcher: () => Promise<T>,
-  isEmpty: (data: T) => boolean = (data) => {
-    if (data === null || data === undefined) return true
-    if (Array.isArray(data)) return data.length === 0
-    return false
-  },
+  options: AsyncStateOptions<T> = {},
 ): AsyncState<T> {
-  const data = shallowRef<T | null>(null) as Ref<T | null>
-  const loading = ref(false)
+  const status = ref<AsyncStatus>('idle')
+  const data = shallowRef<T | null>(null)
   const error = ref<string | null>(null)
-  const empty = ref(false)
 
-  /** 请求序号：只有最新一次请求的结果被采纳，避免竞态显示错乱 */
-  let requestSeq = 0
+  /** 骨架延迟计时器 */
+  let skeletonTimer: number | undefined
 
-  async function load(): Promise<void> {
-    const seq = ++requestSeq
-    loading.value = true
-    error.value = null
+  /** 请求序号 —— 用于丢弃过期响应 */
+  let requestId = 0
 
-    try {
-      const result = await fetcher()
-      // 过期响应丢弃
-      if (seq !== requestSeq) return
-      data.value = result
-      empty.value = isEmpty(result)
-    } catch (err) {
-      if (seq !== requestSeq) return
-      empty.value = false
-      if (err instanceof ApiError) {
-        error.value = err.message || messageForCode(normalizeCode(err.code))
-      } else {
-        error.value = '加载失败，请稍后再试'
-      }
-    } finally {
-      if (seq === requestSeq) loading.value = false
+  function clearTimer(): void {
+    if (skeletonTimer !== undefined) {
+      window.clearTimeout(skeletonTimer)
+      skeletonTimer = undefined
     }
   }
 
+  async function run(task: () => Promise<T>): Promise<T | null> {
+    const currentId = ++requestId
+    status.value = 'loading'
+    error.value = null
+
+    // 超过 400ms 才切到「显示骨架」，快速响应时不闪骨架
+    clearTimer()
+    skeletonTimer = window.setTimeout(() => {
+      if (currentId === requestId && status.value === 'loading') {
+        status.value = 'loading'
+      }
+    }, SKELETON_DELAY_MS)
+
+    try {
+      const result = await task()
+      // 过期响应直接丢弃，不改状态
+      if (currentId !== requestId) return null
+
+      clearTimer()
+      data.value = result
+      const isEmpty = options.isEmpty ? options.isEmpty(result) : false
+      status.value = isEmpty ? 'empty' : 'success'
+      return result
+    } catch (err) {
+      if (currentId !== requestId) return null
+
+      clearTimer()
+      error.value = options.toMessage
+        ? options.toMessage(err)
+        : err instanceof Error
+          ? err.message
+          : '加载失败'
+      status.value = 'error'
+      return null
+    }
+  }
+
+  function reset(): void {
+    requestId += 1
+    clearTimer()
+    status.value = 'idle'
+    data.value = null
+    error.value = null
+  }
+
   return {
+    status,
     data,
-    loading,
     error,
-    isEmpty: empty,
-    reload: load,
+    loading: computed(() => status.value === 'loading'),
+    empty: computed(() => status.value === 'empty'),
+    failed: computed(() => status.value === 'error'),
+    loaded: computed(() => status.value === 'success' || status.value === 'empty'),
+    run,
+    reset,
   }
 }

@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useSessionStore } from '@/stores/session'
 import { useSetupStore } from '@/stores/setup'
+import { useSiteConfigStore } from '@/stores/siteConfig'
 import { safeRedirectFrom } from '@/router/guards'
+import { clearRedirect, readRedirect } from '@/api/token'
 import { ApiCode, ApiError } from '@/types/common'
 import { normalizeCode } from '@/utils/error'
 
@@ -17,6 +19,15 @@ const route = useRoute()
 const router = useRouter()
 const sessionStore = useSessionStore()
 const setupStore = useSetupStore()
+const siteConfigStore = useSiteConfigStore()
+
+/**
+ * 品牌区显示的站点名
+ *
+ * 站点名未配置时显示「站点后台」（界面设计 §3.7）。
+ * 登录页不发请求 —— 直接读 store，配置已经在前台布局里加载过了
+ */
+const siteName = computed(() => siteConfigStore.config?.siteName || '站点后台')
 
 /** 表单字段 */
 const form = reactive({
@@ -34,8 +45,8 @@ const submitting = ref(false)
 onMounted(async () => {
   // 查初始化状态，顺带拿管理员用户名做预填
   const status = await setupStore.check()
-  if (status?.initialized && status.admin_username && !form.username) {
-    form.username = status.admin_username
+  if (status?.initialized && status.adminUsername && !form.username) {
+    form.username = status.adminUsername
   }
 })
 
@@ -61,7 +72,9 @@ async function handleSubmit(): Promise<void> {
   try {
     await sessionStore.login(form.username.trim(), form.password)
     ElMessage.success('登录成功')
-    const target = safeRedirectFrom(route.query.redirect)
+    // 优先用 query 里的 redirect（守卫写入），其次用 sessionStorage 暂存的地址
+    const target = safeRedirectFrom(route.query.redirect) ?? safeRedirectFrom(readRedirect()) ?? '/admin/site-config'
+    clearRedirect()
     await router.replace(target)
   } catch (err) {
     handleLoginError(err)
@@ -112,7 +125,7 @@ function extractMinutes(message: string): number {
     <div class="login-view__card">
       <div class="login-view__brand">
         <span class="login-view__logo">J</span>
-        <span class="login-view__site-name">{{ setupStore.status?.admin_username ? '站点后台' : '站点后台' }}</span>
+        <span class="login-view__site-name">{{ siteName }}</span>
       </div>
 
       <h1 class="login-view__title">登录后台</h1>
@@ -130,9 +143,10 @@ function extractMinutes(message: string): number {
       <el-form
         class="login-view__form"
         label-position="top"
+        :model="form"
         @submit.prevent="handleSubmit"
       >
-        <el-form-item label="用户名">
+        <el-form-item label="用户名" prop="username">
           <el-input
             v-model="form.username"
             placeholder="请输入用户名"
@@ -144,7 +158,7 @@ function extractMinutes(message: string): number {
           />
         </el-form-item>
 
-        <el-form-item label="密码">
+        <el-form-item label="密码" prop="password">
           <el-input
             v-model="form.password"
             type="password"
