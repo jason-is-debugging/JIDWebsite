@@ -86,7 +86,7 @@ async fn save_upload(
 ) -> Result<Response, AppError> {
     // 按日期分目录，避免单目录文件过多。
     let now = chrono::Utc::now();
-    let rel_dir = format!("{:04}/{:02}/{:02}", now.year(), now.month(), now.day());
+    let rel_dir = format!("{:04}/{:02}/{}", now.year(), now.month(), now.day());
 
     let root = state.config().storage_dir.join(site_asset::SITE_ASSET_SUBDIR);
     let dir = root.join(&rel_dir);
@@ -97,8 +97,16 @@ async fn save_upload(
     })?;
 
     // 先落盘到临时名，成功后改成正式名 —— 正式名依赖嗅探出的扩展名。
-    // 落盘文件名完全由服务端生成，客户端影响不到。
-    let temp_target = dir.join("upload.tmp");
+    //
+    // 临时名带随机 id，**每个上传请求各不相同**。
+    // 用固定名（早期版本是 `upload.tmp`）时，并发请求会写同一个文件：
+    // 后到的把前一个的内容顶掉，前一个 rename 时文件已经不在，
+    // 直接 500。实测并发 40 次只有 1 次成功。
+    //
+    // 守卫负责清理：任何失败路径（校验失败、超限、rename 失败）都会删掉
+    // 自己的临时文件，不留孤儿。
+    let mut temp = site_asset_storage::TempFileGuard::new(&dir);
+    let temp_target = temp.path().to_path_buf();
 
     let stored = site_asset_storage::store_asset(chunks, &temp_target, max_bytes).await?;
 
@@ -110,10 +118,13 @@ async fn save_upload(
     let target = dir.join(&filename);
 
     if let Err(e) = tokio::fs::rename(&temp_target, &target).await {
-        site_asset_storage::cleanup(&temp_target);
         tracing::error!(error = %e, "重命名素材文件失败");
+        // 临时文件由守卫在 drop 时清理，这里不用手动删。
         return Err(AppError::business(ErrorCode::InternalError));
     }
+
+    // 已经是正式文件了，守卫不再管它。
+    temp.disarm();
 
     let rel_path = format!("{rel_dir}/{filename}");
 

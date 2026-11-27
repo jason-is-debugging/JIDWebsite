@@ -28,6 +28,9 @@ static DB_COUNTER: AtomicU32 = AtomicU32::new(0);
 pub const TEST_ORIGIN: &str = "http://localhost:5173";
 
 /// 一个隔离的测试环境。
+///
+/// 可克隆 —— 并发测试要把同一个环境分给多个任务。
+#[derive(Clone)]
 pub struct TestApp {
     pub router: Router,
     /// 本测试专用的数据库文件路径。

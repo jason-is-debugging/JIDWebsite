@@ -170,6 +170,15 @@ pub async fn serve(config: Config) -> Result<(), AppError> {
         crate::services::setup::ensure_bootstrap_admin(&pool, admin).await?;
     }
 
+    // 清理素材上传留下的半截临时文件。
+    //
+    // 上传中途进程被杀（SIGKILL / 断电）时 RAII 守卫不会执行，
+    // 临时文件会留在磁盘上。启动时扫一遍，避免磁盘被垃圾填满。
+    //
+    // 只清"今天"这个目录 —— 按日期分目录存放，昨天的残留留给运维处理，
+    // 免得启动时扫全盘拖慢启动。
+    cleanup_stale_uploads(&config).await;
+
     let app = build_router(&config, state);
     let listener = tokio::net::TcpListener::bind(addr)
         .await
@@ -181,6 +190,25 @@ pub async fn serve(config: Config) -> Result<(), AppError> {
         .with_graceful_shutdown(shutdown_signal())
         .await
         .map_err(|e| AppError::Internal(format!("服务运行失败：{e}")))
+}
+
+/// 清理素材上传残留的临时文件。
+///
+/// 失败不影响启动 —— 清理垃圾是尽力而为的事，不该让站点起不来。
+async fn cleanup_stale_uploads(config: &Config) {
+    use chrono::Datelike;
+    use crate::services::site_asset;
+    use crate::services::site_asset_storage;
+
+    let now = chrono::Utc::now();
+    let rel_dir = format!("{:04}/{:02}/{:02}", now.year(), now.month(), now.day());
+
+    let dir = config
+        .storage_dir
+        .join(site_asset::SITE_ASSET_SUBDIR)
+        .join(&rel_dir);
+
+    site_asset_storage::cleanup_stale_temp_files(&dir).await;
 }
 
 /// 优雅退出信号。
