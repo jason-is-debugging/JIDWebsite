@@ -40,3 +40,7 @@
 /backend/tmp_test/
 
 /tmp/
+
+# musl 交叉编译产物
+backend/target-musl/
+backend/target/
