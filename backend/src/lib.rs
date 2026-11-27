@@ -1,0 +1,211 @@
+//! JID Website 后端。
+//!
+//! 分层：`routes` → `handlers` → `services` → `repositories` → `models`。
+//! 权限校验集中在 service 层。
+
+pub mod config;
+pub mod error;
+pub mod response;
+
+pub mod middleware;
+pub mod models;
+pub mod repositories;
+pub mod services;
+
+pub mod handlers;
+pub mod routes;
+
+pub mod db;
+pub mod state;
+
+use std::net::SocketAddr;
+
+use axum::Router;
+use axum::response::IntoResponse;
+use tower_http::trace::TraceLayer;
+
+use crate::config::Config;
+use crate::error::AppError;
+
+/// 构建应用路由。
+///
+/// 中间件顺序按契约 §四：request_id → logger → cors → body_limit → timeout → 路由。
+pub fn build_router(config: &Config, state: crate::state::AppState) -> Router {
+    let api_routes = routes::api_router(state.clone());
+
+    let mut app = Router::new()
+        // API 路由单独嵌套，并给它自己的 fallback：
+        // `/api` 下没命中的路径返回 JSON 错误，不会掉进前端的 SPA 回退。
+        .nest("/api", api_routes)
+        .fallback(routes::api_not_found)
+        .layer(axum::middleware::from_fn(middleware::request_id::handle))
+        .layer(axum::middleware::from_fn(middleware::logging::handle))
+        .layer(axum::middleware::from_fn(middleware::error_handler::handle))
+        .layer(cors_layer(config))
+        .layer(axum::middleware::from_fn(middleware::body_limit::handle))
+        .layer(axum::middleware::from_fn(middleware::timeout::handle));
+
+    // 静态资源：存在才挂载，缺失时给出明确提示而不是 404 让人一头雾水。
+    if config.static_dir_exists() {
+        let index_path = config.static_dir.join("index.html");
+        app = app.fallback(move |request: axum::extract::Request| {
+            let index_path = index_path.clone();
+            async move { spa_fallback(request, index_path).await }
+        });
+    } else {
+        tracing::warn!(
+            dir = %config.static_dir.display(),
+            "静态资源目录不存在，前端路由将由后端返回 404；开发期请用 Vite 代理"
+        );
+        app = app.fallback(move |request: axum::extract::Request| async move {
+            not_built_handler(request).await
+        });
+    }
+
+    app.layer(TraceLayer::new_for_http())
+}
+
+/// 判断路径是不是 API 请求。
+fn is_api_path(path: &str) -> bool {
+    path == "/api" || path.starts_with("/api/")
+}
+
+/// SPA 回退：未匹配到静态文件时返回 `index.html`，交给前端路由处理。
+///
+/// `/api` 前缀的路径不走这里 —— 接口没命中应该返回 JSON 错误，不是前端页面。
+async fn spa_fallback(
+    request: axum::extract::Request,
+    index_path: std::path::PathBuf,
+) -> axum::response::Response {
+    if is_api_path(request.uri().path()) {
+        return crate::routes::api_not_found_response().await;
+    }
+
+    match tokio::fs::read(&index_path).await {
+        Ok(bytes) => (
+            [(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            bytes,
+        )
+            .into_response(),
+        Err(e) => {
+            tracing::error!(error = %e, "读取 index.html 失败");
+            AppError::business(crate::error::ErrorCode::StaticAssetMissing).into_response()
+        }
+    }
+}
+
+/// 前端未构建时的兜底响应。
+async fn not_built_handler(request: axum::extract::Request) -> axum::response::Response {
+    if is_api_path(request.uri().path()) {
+        return crate::routes::api_not_found_response().await;
+    }
+    AppError::business(crate::error::ErrorCode::StaticAssetMissing).into_response()
+}
+
+/// CORS 层。`allow_credentials = true` 是 Cookie 通道的必要条件。
+fn cors_layer(config: &Config) -> tower_http::cors::CorsLayer {
+    use tower_http::cors::{AllowOrigin, CorsLayer};
+
+    // 白名单里每个来源都要解析成合法 HeaderValue；有一个非法就整体降级为单来源，
+    // 避免整个 CORS 层行为不可预测。
+    let mut parsed: Vec<axum::http::HeaderValue> = Vec::new();
+    for origin in &config.allowed_origins {
+        match origin.parse::<axum::http::HeaderValue>() {
+            Ok(v) => parsed.push(v),
+            Err(e) => {
+                tracing::error!(error = %e, origin = %origin, "APP_ORIGIN 不是合法的 HeaderValue");
+            }
+        }
+    }
+
+    let allow_origin = match parsed.len() {
+        0 => AllowOrigin::exact(axum::http::HeaderValue::from_static("http://localhost:5173")),
+        1 => AllowOrigin::exact(parsed.remove(0)),
+        _ => AllowOrigin::list(parsed),
+    };
+
+    CorsLayer::new()
+        .allow_origin(allow_origin)
+        .allow_credentials(true)
+        .allow_methods([
+            axum::http::Method::GET,
+            axum::http::Method::POST,
+            axum::http::Method::PUT,
+            axum::http::Method::PATCH,
+            axum::http::Method::DELETE,
+            axum::http::Method::OPTIONS,
+        ])
+        .allow_headers([
+            axum::http::header::AUTHORIZATION,
+            axum::http::header::CONTENT_TYPE,
+            axum::http::header::ACCEPT,
+            axum::http::HeaderName::from_static("x-request-id"),
+        ])
+        .expose_headers([
+            axum::http::HeaderName::from_static("x-request-id"),
+            axum::http::HeaderName::from_static("x-response-time-ms"),
+        ])
+}
+
+/// 启动服务。
+pub async fn serve(config: Config) -> Result<(), AppError> {
+    let addr: SocketAddr = config.server_addr;
+    let pool = crate::db::build_pool(&config.database).await?;
+    let state = crate::state::AppState::new(pool.clone(), config.clone());
+
+    // 启动时清理过期会话，避免表里堆垃圾。
+    use crate::repositories::SessionRepository;
+
+    match crate::repositories::sqlx_impl::SqlxSessionRepository::new(pool.clone())
+        .purge_expired_sessions()
+        .await
+    {
+        Ok(n) if n > 0 => tracing::info!(count = n, "清理过期会话完成"),
+        Ok(_) => {}
+        Err(e) => tracing::warn!(error = %e, "清理过期会话失败，不影响启动"),
+    }
+
+    // 环境变量建号：有就跳过，不覆盖已有账号的密码。
+    if let Some(admin) = &config.bootstrap_admin {
+        crate::services::setup::ensure_bootstrap_admin(&pool, admin).await?;
+    }
+
+    let app = build_router(&config, state);
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .map_err(|e| AppError::Internal(format!("监听 {addr} 失败：{e}")))?;
+
+    tracing::info!(addr = %addr, "JID Website 后端已启动");
+
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .map_err(|e| AppError::Internal(format!("服务运行失败：{e}")))
+}
+
+/// 优雅退出信号。
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        tokio::signal::ctrl_c()
+            .await
+            .expect("注册 Ctrl+C 处理器失败");
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("注册 SIGTERM 处理器失败")
+            .recv()
+            .await;
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+
+    tracing::info!("收到退出信号，开始优雅关闭");
+}

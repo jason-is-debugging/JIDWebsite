@@ -1,0 +1,10 @@
+//! 业务逻辑层。
+//!
+//! **权限校验集中在这一层**，不散落在各个 handler 里。
+//! handler 只做参数解析与响应组装。
+
+pub mod auth;
+pub mod config_service;
+pub mod crypto;
+pub mod setup;
+pub mod validation;
