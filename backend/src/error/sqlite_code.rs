@@ -54,12 +54,15 @@ mod tests {
 
     #[test]
     fn primary_code_strips_extended_flags() {
-        // SQLITE_BUSY_SNAPSHOT = 517，主码是 5
+        // SQLITE_BUSY_SNAPSHOT = 517 = 5 | (2 << 8)，主码是 5
         assert_eq!(primary_code(517), SQLITE_BUSY);
-        // SQLITE_BUSY_TIMEOUT = 773，主码是 5
+        // SQLITE_BUSY_TIMEOUT = 773 = 5 | (3 << 8)，主码是 5
         assert_eq!(primary_code(773), SQLITE_BUSY);
-        // 普通码原样返回
-        assert_eq!(primary_code(2067), 2067);
+        // SQLITE_CONSTRAINT_UNIQUE = 2067 = 19 | (8 << 8)，主码是 19
+        assert_eq!(primary_code(2067), 19);
+        // 已经是主码的原样返回
+        assert_eq!(primary_code(SQLITE_BUSY), SQLITE_BUSY);
+        assert_eq!(primary_code(SQLITE_LOCKED), SQLITE_LOCKED);
     }
 
     #[test]

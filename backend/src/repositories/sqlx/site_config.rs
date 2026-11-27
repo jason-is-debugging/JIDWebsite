@@ -7,13 +7,15 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use sqlx::sqlite::SqliteRow;
-use sqlx::Row;
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::models::{ConfigStatus, SiteConfig, SiteConfigContent};
 use crate::repositories::SiteConfigRepository;
 
-use super::{is_single_draft_violation, row_i64, row_opt_bool, row_opt_i64, row_opt_string, row_opt_timestamp, row_string, row_timestamp};
+use super::{
+    is_single_draft_violation, row_i64, row_opt_bool, row_opt_i64, row_opt_string,
+    row_opt_timestamp, row_string, row_timestamp,
+};
 
 /// SQLx 版站点配置仓储。
 pub struct SqlxSiteConfigRepository {
