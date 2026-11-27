@@ -35,3 +35,6 @@
 /.cargo-home/
 /.pnpm-store/
 /frontend/.pnpm-store/
+
+# 临时测试产物
+/backend/tmp_test/
