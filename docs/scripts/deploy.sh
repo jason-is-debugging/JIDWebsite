@@ -58,10 +58,14 @@ export CARGO_HOME="${CARGO_HOME:-$ROOT/.cargo-home}"
 export CARGO_TARGET_DIR="$ROOT/backend/target-musl"
 export PATH="$CARGO_HOME/bin:$HOME/zig17:$PATH"
 # Rust 的 musl target 自带完整工具链，不需要 zig
-cargo build --release --target x86_64-unknown-linux-musl
+# 显式指定两个 bin —— reset-admin 必须与 jid-backend 同版本，
+# 否则旧工具会因为不认识新迁移而启动失败
+cargo build --release --target x86_64-unknown-linux-musl --bin jid-backend --bin reset-admin
 BIN="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/jid-backend"
+RESET_BIN="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/reset-admin"
 [ -f "$BIN" ] || die "编译产物不存在"
 file "$BIN" | grep -q "static-pie" || die "不是静态链接产物：$(file "$BIN")"
+[ -f "$RESET_BIN" ] || die "reset-admin 编译产物不存在"
 ok "后端编译完成（static-pie）"
 
 # ---------------------------------------------------------------------------
@@ -76,8 +80,9 @@ ok "前端构建完成"
 log "4/8 上传产物"
 # ---------------------------------------------------------------------------
 rsync_r "$BIN" "root@${SERVER}:${REMOTE}/bin/jid-backend"
-[ -f "$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/reset-admin" ] && \
-  rsync_r "$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/reset-admin" "root@${SERVER}:${REMOTE}/bin/reset-admin"
+# reset-admin 必须无条件同步 —— 它带自己的迁移版本，
+# 旧版本对着已升级的库会报「migration was previously applied but is missing」
+rsync_r "$RESET_BIN" "root@${SERVER}:${REMOTE}/bin/reset-admin"
 rsync_r --delete "$ROOT/frontend/dist/" "root@${SERVER}:${REMOTE}/dist/"
 ok "产物已上传"
 
