@@ -30,3 +30,8 @@
 # 测试与覆盖率
 /backend/target/
 /frontend/coverage/
+
+# 本地工具缓存
+/.cargo-home/
+/.pnpm-store/
+/frontend/.pnpm-store/
