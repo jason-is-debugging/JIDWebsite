@@ -18,8 +18,13 @@ import { DEFAULT_MARKDOWN_OPTIONS } from '@/types/markdown'
  * 否则某个调用方绕过管线直接塞 HTML 就会漏掉过滤
  */
 
-/** DOMPurify 允许的标签 —— 依据需求文档 §五.4 */
-const ALLOWED_TAGS = [
+/**
+ * DOMPurify 允许的标签 —— 依据需求文档 §五.4
+ *
+ * 导出给 highlighter 复用：代码高亮的输出（`<span class="hljs-xxx">`）
+ * 也要过同一套净化，调用方拿不到未净化的 HTML
+ */
+export const ALLOWED_TAGS = [
   'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'ul', 'ol', 'li',
   'blockquote', 'pre', 'code',
@@ -30,7 +35,7 @@ const ALLOWED_TAGS = [
 ]
 
 /** DOMPurify 允许的属性 */
-const ALLOWED_ATTR = [
+export const ALLOWED_ATTR = [
   'href', 'title', 'target', 'rel',
   'src', 'alt', 'width', 'height', 'loading',
   'controls', 'poster', 'preload',
@@ -39,10 +44,76 @@ const ALLOWED_ATTR = [
 
 /**
  * 允许的 URL 协议
- * 只放行 http / https / mailto 与站内相对路径、锚点
- * javascript: 与 data: 一律拦掉
+ *
+ * 白名单形式：http / https / mailto 与站内相对路径、锚点。
+ *
+ * 末尾的 `[^:\s]*$` 是为 `target="_blank"` 这类**非 URI 属性**留的 ——
+ * DOMPurify 会拿这个正则去试所有属性的值，`_blank` 不含冒号也不含空白，
+ * 匹配这一支才能保住 target 属性不被误剥。
+ *
+ * ⚠️ 这个正则**拦不住 data:**。DOMPurify 对 img / video / audio / source
+ * 有 DATA_URI_TAGS 的特殊放行逻辑，正则对它们不生效。
+ * 危险协议靠 belowHook 的 uponSanitizeAttribute 显式黑名单兜底。
  */
-const ALLOWED_URI_REGEXP = /^(?:https?:|mailto:|#|\/(?!\/))/i
+export const ALLOWED_URI_REGEXP = /^(?:https?:|mailto:|#|\/(?!\/)|[^:\s]*$)/i
+
+/** 危险协议黑名单 —— 显式列出，不依赖 URI 正则 */
+const DANGEROUS_PROTOCOLS = /^(?:javascript|data|vbscript|file|blob):/i
+
+/** 禁止的标签 —— script / iframe 等可执行或可嵌套文档的容器 */
+export const FORBID_TAGS = [
+  'script', 'iframe', 'object', 'embed', 'form', 'input', 'style', 'link', 'base',
+]
+
+/**
+ * 全站统一的净化配置
+ *
+ * 导出给 highlighter 复用 —— 代码高亮的输出必须过同一套规则，
+ * 否则 <pre><code> 这条二次写入 DOM 的路径会绕过管线。
+ */
+export const SANITIZE_CONFIG = {
+  ALLOWED_TAGS,
+  ALLOWED_ATTR,
+  ALLOWED_URI_REGEXP,
+  FORBID_TAGS,
+}
+
+/**
+ * 全站唯一的 DOMPurify 入口
+ *
+ * 任何写进 DOM 的 HTML 都要走这里 —— 包括代码高亮的输出
+ * （高亮结果经 `code.innerHTML = ...` 二次写入，不经过 renderMarkdown，
+ *  净化只在管线里做的话这一步会绕过安全边界）。
+ *
+ * hook 用 addHook / removeHook 成对注册，而不是 sanitize 的第三个参数：
+ * 实测第三个参数的 hooks **完全不会被调用**（DOMPurify 内部按
+ * `hooks.uponSanitizeAttribute` 的存在与否走不同的代码路径），
+ * 只有 addHook 注册的全局 hook 才生效。成对移除保证不污染后续调用。
+ */
+export function sanitizeHtml(html: string): string {
+  DOMPurify.addHook('uponSanitizeAttribute', (_node, data) => {
+    if (!data.attrValue) return
+    // 危险协议走显式黑名单 —— 不能只靠 ALLOWED_URI_REGEXP，
+    // 它对 img / video 等 DATA_URI_TAGS 根本不生效
+    if (DANGEROUS_PROTOCOLS.test(data.attrValue.trim())) {
+      data.keepAttr = false
+    }
+  })
+
+  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+    if (node.tagName !== 'A') return
+    if (node.getAttribute('target') !== '_blank') return
+    // target="_blank" 必须配 rel，否则新页面能用 window.opener 反向控制本页。
+    // 强制覆盖作者写的值 —— 作者可能写 rel="opener" 反向操作。
+    node.setAttribute('rel', 'noopener noreferrer')
+  })
+
+  try {
+    return DOMPurify.sanitize(html, SANITIZE_CONFIG)
+  } finally {
+    DOMPurify.removeAllHooks()
+  }
+}
 
 /** 生成 slug：文本转小写，非字母数字换 -，去首尾 - */
 function slugify(text: string): string {
@@ -122,12 +193,7 @@ export function renderMarkdown(
   const rawHtml = instance.render(source)
 
   // DOMPurify 清洗：安全过滤在这一步
-  const cleanHtml = DOMPurify.sanitize(rawHtml, {
-    ALLOWED_TAGS,
-    ALLOWED_ATTR,
-    ALLOWED_URI_REGEXP,
-    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'style', 'link', 'base'],
-  })
+  const cleanHtml = sanitizeHtml(rawHtml)
 
   // 表格包一层容器，窄屏时容器横向滚动而不是撑破布局
   const wrappedHtml = wrapTables(cleanHtml)

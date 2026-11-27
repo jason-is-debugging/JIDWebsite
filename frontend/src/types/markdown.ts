@@ -8,6 +8,9 @@ export interface MarkdownRenderOptions {
   enableHighlight: boolean
 }
 
+/** Markdown 编辑器的布局模式 */
+export type MarkdownEditorLayout = 'write' | 'preview' | 'split'
+
 /** 全站默认渲染选项 */
 export const DEFAULT_MARKDOWN_OPTIONS: MarkdownRenderOptions = {
   anchorHeadings: true,

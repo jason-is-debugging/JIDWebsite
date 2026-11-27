@@ -23,16 +23,22 @@ export const useSetupStore = defineStore('setup', () => {
    * 三种状态要分开看（审计 G-10）：
    * - 还没查完 → **不显示**（避免闪一下再消失）
    * - 查到了且 webSetupAvailable → 显示
-   * - 查失败 → 显示（站点可能真的没初始化，保守让用户能进去）
+   * - 查失败 → **不显示**
+   *
+   * 查失败时不能显示：站点可能早已初始化，只是这次请求没打通。
+   * 显示「站点尚未初始化」是错误信息，会把用户骗进初始化页，
+   * 提交后才被后端 ALREADY_INITIALIZED 拒掉（审计 G-11）。
    */
-  const showSetupEntry = computed(() => {
-    if (failed.value) return true
-    return status.value?.webSetupAvailable === true
-  })
+  const showSetupEntry = computed(() => status.value?.webSetupAvailable === true)
 
   /**
    * 查询初始化状态
-   * 幂等：已查过就直接返回，不重复打接口
+   *
+   * 幂等：查**成功**过就直接返回缓存，不重复打接口。
+   * 失败不写 checked —— 下次调用会重试，否则一次网络抖动
+   * 就把站点永久标成「查过了」，再也无法重新确认初始化状态。
+   *
+   * 并发调用共享同一个 pending promise（单飞），不产生请求风暴。
    */
   async function check(): Promise<SetupStatusResponse | null> {
     if (checked.value) return status.value
@@ -43,6 +49,8 @@ export const useSetupStore = defineStore('setup', () => {
         const result = await getSetupStatus()
         status.value = result
         failed.value = false
+        // 只有成功才算「查过」—— 失败必须允许重试
+        checked.value = true
         return result
       } catch {
         // 查不到状态时保守处理：认为已初始化，避免把用户锁在初始化页
@@ -50,7 +58,6 @@ export const useSetupStore = defineStore('setup', () => {
         failed.value = true
         return null
       } finally {
-        checked.value = true
         pending = null
       }
     })()

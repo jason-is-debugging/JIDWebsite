@@ -31,17 +31,15 @@ const MAX_LINKS = 20
 const isMobile = useMediaQuery('(max-width: 767px)')
 
 /**
- * 本地临时 id 的种子
+ * 编辑行的 key
  *
- * 只给「本地新增、还没保存过」的条目用。
  * 已有条目直接用契约的 `id` 当 Vue key —— 不另造 id（审计 G-1）。
+ * 本地新增的条目还没有 id，用「索引 + 名称」占位。
  *
- * ⚠️ 种子**不能**在 computed 里自增：computed 重算时 key 会全变，
- *    导致 SocialLinkRow 整体卸载重建，用户正在输入的内容会丢失
+ * ⚠️ 曾经想用自增种子做 key，但**种子不能在 computed 里自增**：
+ * computed 重算时 key 会全变，导致 SocialLinkRow 整体卸载重建，
+ * 用户正在输入的内容会丢失。种子方案因此被放弃，改用索引占位。
  */
-let localIdSeed = 0
-
-/** 编辑行的 key */
 function keyOf(link: SocialLink, index: number): string {
   if (link.id) return link.id
   // 本地新增的条目没有 id，用索引 + 固定前缀占位
@@ -71,7 +69,6 @@ function addLink(): void {
     })
     return
   }
-  localIdSeed += 1
   sync([
     ...props.modelValue.map((r) => ({ ...r })),
     {

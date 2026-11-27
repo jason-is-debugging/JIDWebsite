@@ -3,7 +3,7 @@ import { nextTick, onMounted, ref, watch } from 'vue'
 import MermaidBlock from './MermaidBlock.vue'
 import { renderMarkdown, stripMermaidBlocks } from './markdownPipeline'
 import { highlightCode } from './highlighter'
-import type { HeadingAnchor, MarkdownRenderOptions } from '@/types/markdown'
+import type { HeadingAnchor } from '@/types/markdown'
 
 /**
  * 全站唯一的 Markdown 渲染入口
@@ -16,13 +16,10 @@ const props = withDefaults(
   defineProps<{
     /** Markdown 源文 */
     source: string
-    /** 渲染选项覆盖，默认用全站统一值 */
-    options?: Partial<MarkdownRenderOptions>
     /** 预览异步渲染时用 */
     loading?: boolean
   }>(),
   {
-    options: () => ({}),
     loading: false,
   },
 )
@@ -38,6 +35,20 @@ const html = ref('')
 const mermaidBlocks = ref<{ index: number; source: string }[]>([])
 /** 容器元素，用于注入代码块复制按钮 */
 const rootRef = ref<HTMLElement | null>(null)
+
+/**
+ * 高亮结果缓存
+ *
+ * MarkdownEditor 是防抖 300ms 的实时预览 —— 每敲一个字符都会触发一次
+ * 全量重渲染。缓存后重复出现的代码块不再重新高亮，
+ * 长文档的编辑流畅度差别很明显。
+ *
+ * key 用「语言 + 原文」而不是 DOM 序号 —— 序号会随内容变化而漂移。
+ */
+const highlightCache = new Map<string, string>()
+
+/** 缓存条目上限 —— 超出后清空重来，防止长时间编辑无限增长 */
+const HIGHLIGHT_CACHE_LIMIT = 200
 
 /**
  * 给代码块加复制按钮
@@ -59,9 +70,23 @@ async function enhanceCodeBlocks(): Promise<void> {
     const language = Array.from(code.classList)
       .find((cls) => cls.startsWith('language-'))
       ?.replace('language-', '')
-    const highlighted = await highlightCode(code.textContent ?? '', language)
-    if (highlighted !== null) {
-      code.innerHTML = highlighted
+    const raw = code.textContent ?? ''
+
+    // 缓存命中则直接写回，跳过整个高亮流程
+    const cacheKey = `${language ?? ''}:${raw}`
+    const cached = highlightCache.get(cacheKey)
+    if (cached !== undefined) {
+      code.innerHTML = cached
+    } else {
+      const highlighted = await highlightCode(raw, language)
+      if (highlighted !== null) {
+        // highlightCode 内部已经过 DOMPurify 净化
+        code.innerHTML = highlighted
+        if (highlightCache.size >= HIGHLIGHT_CACHE_LIMIT) {
+          highlightCache.clear()
+        }
+        highlightCache.set(cacheKey, highlighted)
+      }
     }
 
     // 复制按钮
@@ -87,7 +112,7 @@ async function enhanceCodeBlocks(): Promise<void> {
 
 /** 执行一次完整渲染 */
 function runRender(): void {
-  const result = renderMarkdown(props.source, props.options)
+  const result = renderMarkdown(props.source)
   // mermaid 块要从 HTML 里摘掉，否则原始代码块会和图表同时显示（审计 G-3）
   const stripped = stripMermaidBlocks(result.html)
   html.value = stripped.html
@@ -108,18 +133,6 @@ watch(
   () => {
     runRender()
   },
-)
-
-/**
- * options 是对象 props，引用变了才需要重渲染
- * 单独一个 watch，避免和 source 的 watch 混在一起时数组每次都是新引用
- */
-watch(
-  () => props.options,
-  () => {
-    runRender()
-  },
-  { deep: true },
 )
 </script>
 

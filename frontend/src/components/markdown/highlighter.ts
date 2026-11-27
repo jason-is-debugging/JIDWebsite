@@ -19,6 +19,7 @@
  */
 
 import type { HLJSApi } from 'highlight.js'
+import { sanitizeHtml } from './markdownPipeline'
 
 /**
  * 需要注册的语言
@@ -130,7 +131,12 @@ export function loadHighlighter(): Promise<HLJSApi> {
  * @param language fence info 里的语言标识
  * @returns 高亮后的 HTML；**无法着色时返回 null**（调用方应保持原文）
  *
- * ⚠️ 返回的 HTML 仍然要过 DOMPurify —— highlight 的输出不能直接信任。
+ * ⚠️ 返回的 HTML 已经过 DOMPurify 净化。
+ *
+ * 净化放在函数内部而不是调用方，原因是代码高亮的输出会经由
+ * `code.innerHTML = ...` 二次写进 DOM —— 这条路径不经过 renderMarkdown，
+ * 如果净化只在管线里做，这一步就会绕过安全边界。
+ * 收在函数内部，任何调用方都拿不到未净化的 HTML。
  */
 export async function highlightCode(
   code: string,
@@ -144,7 +150,7 @@ export async function highlightCode(
     const hljs = await loadHighlighter()
     // getLanguage 确认注册过，避免 highlight() 抛异常
     if (!hljs.getLanguage(name)) return null
-    return hljs.highlight(code, { language: name }).value
+    return sanitizeHtml(hljs.highlight(code, { language: name }).value)
   } catch {
     // 高亮失败不影响代码显示
     return null

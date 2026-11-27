@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import MarkdownView from '@/components/markdown/MarkdownView.vue'
+import type { MarkdownEditorLayout } from '@/types/markdown'
 
 /**
  * Markdown 源码编辑 + 实时预览
@@ -15,7 +16,7 @@ import MarkdownView from '@/components/markdown/MarkdownView.vue'
  */
 
 /** 编辑布局 */
-export type MarkdownEditorLayout = 'write' | 'preview' | 'split'
+export type { MarkdownEditorLayout }
 
 const props = withDefaults(
   defineProps<{
