@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JID Website · 阶段一界面原型</title>
+<style>
+/* ============================================================
+   JID Website 阶段一 可点击原型
+   全部取值来自 agent_outputs/ui-designer/设计基调.md
+   ============================================================ */
+:root{
+  --color-primary:#4F46E5; --color-primary-hover:#3F38B7;
+  --color-primary-light-3:#847EED; --color-primary-light-5:#A7A3F2;
+  --color-primary-light-7:#CAC8F7; --color-primary-light-8:#D7DAFA; --color-primary-light-9:#EEECFD;
+  --color-accent:#0EA5A4; --color-accent-light-9:#E8F0F2;
+  --color-success:#67C23A; --color-success-light-9:#F0F9EB;
+  --color-warning:#E6A23C; --color-warning-light-9:#FDF6EC;
+  --color-danger:#F56C6C;  --color-danger-light-9:#FEF0F0;
+  --color-info:#909399;    --color-info-light-9:#F4F4F5;
+  --color-inherit:#409EFF;
+  --bg-base:#F7F8FA; --bg-surface:#FFFFFF; --bg-subtle:#F2F3F5; --bg-elevated:#FFFFFF;
+  --border-light:#E4E7ED; --border:#DCDFE6; --border-strong:#C0C4CC; --border-lighter:#EBEDF0;
+  --text-primary:#303133; --text-regular:#606266; --text-secondary:#909399;
+  --text-placeholder:#A8ABB2; --text-inverse:#FFFFFF;
+  --font-sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','Noto Sans SC',sans-serif;
+  --font-mono:'JetBrains Mono','Fira Code','SF Mono',Menlo,Consolas,'PingFang SC',monospace;
+  --radius-sm:4px; --radius-md:8px; --radius-lg:12px;
+  --shadow-1:0 1px 2px rgba(16,24,40,.05);
+  --shadow-2:0 4px 16px rgba(16,24,40,.08);
+  --shadow-3:0 12px 40px rgba(16,24,40,.16);
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px; --space-6:32px; --space-7:48px; --space-8:64px;
+  --content-max:1120px; --reading-max:720px; --sidebar-w:224px;
+  --header-h:64px; --admin-header-h:56px;
+  --dur-fast:120ms; --dur-base:200ms; --dur-slow:320ms;
+  --ease-std:cubic-bezier(.4,0,.2,1); --ease-emph:cubic-bezier(.2,0,0,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{font-family:var(--font-sans);font-size:14px;line-height:22px;color:var(--text-regular);background:var(--bg-base)}
+button{font-family:inherit;font-size:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,textarea{font-family:inherit;font-size:inherit}
+a{color:var(--color-primary);text-decoration:none}
+ul{list-style:none}
+:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px;border-radius:var(--radius-sm)}
+
+/* ---------- 评审外壳 ---------- */
+.review-bar{position:sticky;top:0;z-index:3000;background:#1F2430;color:#E6E8EC;padding:8px 16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:12px;line-height:18px}
+.review-bar strong{color:#fff;font-weight:600}
+.review-bar .rb-title{margin-right:4px}
+.rb-group{display:flex;align-items:center;gap:4px}
+.rb-btn{padding:4px 10px;border-radius:var(--radius-sm);background:rgba(255,255,255,.08);color:#C9CED8;font-size:12px;line-height:18px;transition:background var(--dur-fast) var(--ease-std)}
+.rb-btn:hover{background:rgba(255,255,255,.18)}
+.rb-btn.on{background:var(--color-primary);color:#fff}
+.rb-hint{margin-left:auto;color:#8B93A3}
+.rb-note{width:100%;color:#8B93A3}
+
+/* ---------- 视口容器 ---------- */
+.viewport{background:var(--bg-base);min-height:520px;margin:16px auto 40px;border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--shadow-2);transition:max-width var(--dur-base) var(--ease-std);max-width:1280px}
+.viewport.mobile{max-width:375px}
+.viewport.mobile .only-desktop{display:none!important}
+.viewport:not(.mobile) .only-mobile{display:none!important}
+
+/* ---------- 通用元素 ---------- */
+.container{max-width:var(--content-max);margin:0 auto;padding:0 var(--space-5)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);height:40px;padding:0 var(--space-5);border-radius:var(--radius-md);font-size:14px;font-weight:500;transition:all var(--dur-fast) var(--ease-std);white-space:nowrap}
+.btn.primary{background:var(--color-primary);color:#fff}
+.btn.primary:hover{background:var(--color-primary-hover)}
+.btn.default{background:var(--bg-surface);color:var(--text-regular);border:1px solid var(--border)}
+.btn.default:hover{border-color:var(--border-strong);color:var(--text-primary)}
+.btn.ghost{background:transparent;color:var(--color-primary);padding:0 var(--space-2)}
+.btn.ghost:hover{background:var(--color-primary-light-9)}
+.btn.sm{height:32px;padding:0 var(--space-3);font-size:13px}
+.btn.block{width:100%}
+.btn.danger{background:var(--color-danger);color:#fff}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.card{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:var(--space-5)}
+.card:hover{border-color:var(--border)}
+.tag{display:inline-flex;align-items:center;height:22px;padding:0 var(--space-2);border-radius:var(--radius-sm);font-size:12px;line-height:18px;font-weight:500;border:1px solid transparent}
+.tag.success{background:var(--color-success-light-9);color:#529b2e;border-color:#c2e7b0}
+.tag.warning{background:var(--color-warning-light-9);color:#b88230;border-color:#f5dab1}
+.tag.info{background:var(--color-info-light-9);color:#73767a;border-color:#dcdfe6}
+.tag.primary{background:var(--color-primary-light-9);color:var(--color-primary);border-color:var(--color-primary-light-7)}
+.h2{font-size:24px;line-height:32px;font-weight:600;color:var(--text-primary)}
+.h3{font-size:20px;line-height:28px;font-weight:600;color:var(--text-primary)}
+.h1{font-size:28px;line-height:36px;font-weight:600;color:var(--text-primary)}
+.caption{font-size:13px;line-height:20px;color:var(--text-secondary)}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-6)}
+.section-head .link{font-size:13px;color:var(--color-primary)}
+.section-head .link:hover{text-decoration:underline}
+.divider{height:1px;background:var(--border-lighter);margin:var(--space-6) 0}
+
+/* ---------- 前台顶栏 ---------- */
+.front-header{position:sticky;top:0;z-index:100;height:var(--header-h);background:rgba(255,255,255,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--border-light)}
+.front-header .inner{max-width:var(--content-max);margin:0 auto;padding:0 var(--space-5);height:100%;display:flex;align-items:center;gap:var(--space-6)}
+.logo{display:flex;align-items:center;gap:var(--space-2);font-weight:600;font-size:14px;color:var(--text-primary)}
+.logo .mark{width:26px;height:26px;border-radius:var(--radius-sm);background:linear-gradient(135deg,var(--color-primary),var(--color-accent));display:grid;place-items:center;color:#fff;font-size:13px;font-weight:700}
+.nav{display:flex;align-items:center;gap:var(--space-5);margin-left:var(--space-4)}
+.nav a{font-size:14px;color:var(--text-regular);padding:var(--space-2) 0;position:relative}
+.nav a:hover{color:var(--color-primary)}
+.nav a.on{color:var(--color-primary);font-weight:500}
+.nav a.on::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--color-primary);border-radius:2px}
+.header-right{margin-left:auto;display:flex;align-items:center;gap:var(--space-3)}
+.hamburger{display:none;width:36px;height:36px;place-items:center;border-radius:var(--radius-md)}
+.hamburger:hover{background:var(--bg-subtle)}
+.mobile-logo{position:absolute;left:50%;transform:translateX(-50%);display:none}
+
+/* 抽屉 */
+.drawer-mask{position:absolute;inset:0;background:rgba(16,24,40,.55);z-index:900;opacity:0;pointer-events:none;transition:opacity var(--dur-base) var(--ease-std)}
+.drawer-mask.on{opacity:1;pointer-events:auto}
+.drawer{position:absolute;top:0;right:0;bottom:0;width:280px;background:var(--bg-elevated);z-index:1000;transform:translateX(100%);transition:transform var(--dur-base) var(--ease-emph);box-shadow:var(--shadow-3);display:flex;flex-direction:column}
+.drawer.on{transform:translateX(0)}
+.drawer .d-head{height:var(--header-h);display:flex;align-items:center;justify-content:space-between;padding:0 var(--space-4);border-bottom:1px solid var(--border-light)}
+.drawer .d-body{padding:var(--space-4);flex:1;overflow:auto}
+.drawer .d-item{display:block;padding:var(--space-3) var(--space-3);border-radius:var(--radius-md);color:var(--text-regular)}
+.drawer .d-item.on{background:var(--color-primary-light-9);color:var(--color-primary);font-weight:500}
+.drawer .d-sep{height:1px;background:var(--border-lighter);margin:var(--space-4) 0}
+.drawer .d-foot{padding:var(--space-4);border-top:1px solid var(--border-light)}
+
+/* ---------- Hero ---------- */
+.hero{background:linear-gradient(135deg,#EEECFD 0%,#E8F0F2 100%);position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(79,70,229,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(79,70,229,.06) 1px,transparent 1px);background-size:24px 24px}
+.hero .inner{position:relative;max-width:var(--content-max);margin:0 auto;padding:var(--space-8) var(--space-5);display:flex;align-items:center;justify-content:space-between;gap:var(--space-8)}
+.hero h1{font-size:32px;line-height:40px;font-weight:700;color:var(--text-primary)}
+.hero .slogan{font-size:16px;line-height:28px;color:var(--text-regular);margin-top:var(--space-3);max-width:520px}
+.hero .actions{display:flex;gap:var(--space-3);margin-top:var(--space-6)}
+.avatar{width:160px;height:160px;border-radius:50%;background:linear-gradient(135deg,var(--color-primary-light-3),var(--color-accent));border:4px solid #fff;box-shadow:var(--shadow-2);display:grid;place-items:center;color:#fff;font-size:40px;font-weight:600}
+.setup-banner{background:var(--color-primary-light-9);border-bottom:1px solid var(--color-primary-light-7);padding:var(--space-3) var(--space-5);display:flex;align-items:center;gap:var(--space-3);font-size:13px;color:var(--text-regular)}
+.setup-banner .btn{margin-left:auto}
+
+/* ---------- 首页区块 ---------- */
+.home-block{padding:var(--space-7) 0}
+.placeholder{border:1px dashed var(--border);border-radius:var(--radius-md);height:160px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-3);background:var(--bg-surface)}
+.placeholder .ico{width:40px;height:40px;border-radius:50%;background:var(--bg-subtle);display:grid;place-items:center;color:var(--text-placeholder);font-size:20px}
+.placeholder .txt{font-size:13px;color:var(--text-secondary)}
+.placeholder .placeholder-inner{padding:var(--space-5)}
+
+/* ---------- 页脚 ---------- */
+.front-footer{background:var(--bg-base);border-top:1px solid var(--border-light);margin-top:var(--space-7)}
+.front-footer .inner{max-width:var(--content-max);margin:0 auto;padding:var(--space-6) var(--space-5);display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);font-size:13px;color:var(--text-secondary);flex-wrap:wrap}
+.footer-links{display:flex;gap:var(--space-4);align-items:center}
+
+/* ---------- 关于页 ---------- */
+.about{display:flex;gap:var(--space-8);align-items:flex-start;padding:var(--space-8) 0}
+.about-side{width:280px;flex:none;position:sticky;top:calc(var(--header-h) + var(--space-5))}
+.about-side .avatar{width:120px;height:120px;font-size:30px}
+.about-side .nick{font-size:20px;line-height:28px;font-weight:600;color:var(--text-primary);margin-top:var(--space-4)}
+.about-side .sign{font-size:16px;line-height:28px;color:var(--text-regular);margin-top:var(--space-1)}
+.social{margin-top:var(--space-5);display:flex;flex-direction:column;gap:var(--space-1)}
+.social a{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-2) var(--space-2);border-radius:var(--radius-md);color:var(--text-regular);font-size:14px}
+.social a:hover{background:var(--color-primary-light-9);color:var(--color-primary)}
+.email{margin-top:var(--space-5);display:flex;align-items:center;gap:var(--space-2);font-size:14px}
+.markdown-body{max-width:var(--reading-max);font-size:16px;line-height:28px;color:var(--text-regular)}
+.markdown-body h2{font-size:24px;line-height:32px;font-weight:600;color:var(--text-primary);margin:var(--space-6) 0 var(--space-4)}
+.markdown-body h3{font-size:20px;line-height:28px;font-weight:600;color:var(--text-primary);margin:var(--space-5) 0 var(--space-3)}
+.markdown-body p{margin:0 0 var(--space-4)}
+.markdown-body ul{margin:0 0 var(--space-4);padding-left:var(--space-5)}
+.markdown-body li{margin-bottom:var(--space-2)}
+.markdown-body blockquote{border-left:3px solid var(--color-primary);padding:var(--space-2) 0 var(--space-2) var(--space-4);margin:0 0 var(--space-4);color:var(--text-secondary)}
+.markdown-body code{font-family:var(--font-mono);font-size:13px;background:var(--color-primary-light-9);color:var(--color-primary);padding:2px 6px;border-radius:var(--radius-sm)}
+.markdown-body pre{background:var(--bg-subtle);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:var(--space-4);overflow-x:auto;margin:0 0 var(--space-4);position:relative}
+.markdown-body pre code{background:none;color:var(--text-regular);padding:0;font-size:13px;line-height:22px}
+.md-table-wrap{overflow-x:auto;margin-bottom:var(--space-4)}
+.markdown-body table{border-collapse:collapse;width:100%;font-size:14px}
+.markdown-body th,.markdown-body td{border:1px solid var(--border-light);padding:var(--space-2) var(--space-3);text-align:left}
+.markdown-body th{background:var(--bg-subtle);font-weight:600;color:var(--text-primary)}
+
+/* ---------- 三态 ---------- */
+.state-block{display:flex;flex-direction:column;align-items:center;text-align:center;padding:var(--space-8) var(--space-4);gap:var(--space-2)}
+.state-block .ico{width:48px;height:48px;border-radius:50%;background:var(--bg-subtle);display:grid;place-items:center;color:var(--text-placeholder);font-size:22px;margin-bottom:var(--space-2)}
+.state-block.err .ico{background:var(--color-danger-light-9);color:var(--color-danger)}
+.state-block .t{font-size:16px;line-height:28px;font-weight:600;color:var(--text-primary)}
+.state-block .d{font-size:14px;color:var(--text-secondary);max-width:420px}
+.state-block .btn{margin-top:var(--space-3)}
+.skel{background:var(--bg-subtle);border-radius:var(--radius-sm);position:relative;overflow:hidden}
+.skel::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent);animation:shimmer 1.2s linear infinite}
+@keyframes shimmer{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+.skel-line{height:12px;margin-bottom:var(--space-2)}
+.skel-title{height:18px;width:40%;margin-bottom:var(--space-3)}
+
+/* ---------- 404 ---------- */
+.page-404{min-height:calc(100vh - 200px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:var(--space-8) var(--space-4);gap:var(--space-3)}
+.page-404 .code{font-size:32px;line-height:40px;font-weight:700;color:var(--color-primary)}
+.page-404 .d{max-width:420px;font-size:16px;line-height:28px;color:var(--text-secondary)}
+.page-404 .acts{display:flex;gap:var(--space-3);margin-top:var(--space-4)}
+
+/* ---------- 独立认证页 ---------- */
+.auth-wrap{min-height:calc(100vh - 60px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--space-6) var(--space-4);gap:var(--space-4);background:var(--bg-base)}
+.auth-card{width:400px;background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-lg);box-shadow:var(--shadow-3);padding:var(--space-6)}
+.auth-card.setup{width:480px}
+.auth-brand{display:flex;align-items:center;justify-content:center;gap:var(--space-2);font-size:16px;font-weight:600;color:var(--text-primary);margin-bottom:var(--space-5)}
+.auth-brand .mark{width:30px;height:30px;border-radius:var(--radius-sm);background:linear-gradient(135deg,var(--color-primary),var(--color-accent));display:grid;place-items:center;color:#fff;font-size:14px;font-weight:700}
+.auth-card h2{font-size:24px;line-height:32px;font-weight:600;color:var(--text-primary);text-align:center}
+.auth-card .sub{font-size:14px;color:var(--text-secondary);text-align:center;margin-top:var(--space-1);margin-bottom:var(--space-5)}
+.field{margin-bottom:var(--space-4)}
+.field label{display:block;font-size:14px;color:var(--text-regular);margin-bottom:var(--space-2);font-weight:500}
+.field label .req{color:var(--color-danger);margin-left:2px}
+.field input{width:100%;height:40px;padding:0 var(--space-3);border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--bg-surface);color:var(--text-primary);transition:border-color var(--dur-fast) var(--ease-std)}
+.field input:focus{outline:none;border-color:var(--color-primary);box-shadow:0 0 0 2px var(--color-primary-light-7)}
+.field .hint{font-size:12px;line-height:18px;color:var(--text-secondary);margin-top:var(--space-2)}
+.field .err{font-size:12px;line-height:18px;color:var(--color-danger);margin-top:var(--space-2)}
+.field.has-err input{border-color:var(--color-danger)}
+.checkbox-row{display:flex;align-items:center;gap:var(--space-2);font-size:14px;color:var(--text-regular);margin-bottom:var(--space-4)}
+.auth-err{font-size:14px;color:var(--color-danger);margin-top:var(--space-3);text-align:center}
+.auth-back{font-size:13px;color:var(--text-secondary)}
+.auth-back:hover{color:var(--color-primary)}
+.warn-box{background:var(--color-warning-light-9);border-left:3px solid var(--color-warning);border-radius:var(--radius-md);padding:var(--space-4);font-size:13px;line-height:22px;color:var(--text-regular);margin-bottom:var(--space-5)}
+.warn-box b{color:var(--text-primary);display:block;margin-bottom:var(--space-1)}
+.alert-err{background:var(--color-danger-light-9);border:1px solid #fbc4c4;border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);font-size:13px;color:var(--text-regular);margin-bottom:var(--space-4)}
+.strength{display:flex;gap:var(--space-1);margin-top:var(--space-2)}
+.strength i{flex:1;height:4px;border-radius:var(--radius-sm);background:var(--bg-subtle);display:block}
+.strength.s1 i:nth-child(1){background:var(--color-danger)}
+.strength.s2 i:nth-child(-n+2){background:var(--color-warning)}
+.strength.s3 i{background:var(--color-success)}
+
+/* ---------- 后台 ---------- */
+.admin{display:flex;min-height:100%;background:var(--bg-base)}
+.admin-side{width:var(--sidebar-w);flex:none;background:var(--bg-subtle);border-right:1px solid var(--border-lighter);display:flex;flex-direction:column;position:sticky;top:0;height:100%}
+.admin-brand{height:var(--admin-header-h);display:flex;align-items:center;gap:var(--space-2);padding:0 var(--space-4);font-weight:600;font-size:16px;color:var(--text-primary);border-bottom:1px solid var(--border-lighter)}
+.admin-brand .mark{width:24px;height:24px;border-radius:var(--radius-sm);background:linear-gradient(135deg,var(--color-primary),var(--color-accent));display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700}
+.admin-nav{flex:1;overflow:auto;padding:var(--space-3) var(--space-2)}
+.admin-group{font-size:12px;color:var(--text-secondary);padding:var(--space-3) var(--space-3) var(--space-2);font-weight:500}
+.admin-item{display:flex;align-items:center;gap:var(--space-3);height:40px;padding:0 var(--space-3);border-radius:var(--radius-md);color:var(--text-regular);font-size:14px;cursor:pointer;position:relative}
+.admin-item:hover{background:rgba(0,0,0,.04);color:var(--text-primary)}
+.admin-item.on{background:var(--color-primary-light-9);color:var(--color-primary);font-weight:500}
+.admin-item.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--color-primary)}
+.admin-side .foot{padding:var(--space-3) var(--space-4);border-top:1px solid var(--border-lighter);font-size:12px;color:var(--text-placeholder)}
+.admin-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.admin-header{height:var(--admin-header-h);background:var(--bg-surface);border-bottom:1px solid var(--border-light);display:flex;align-items:center;padding:0 var(--space-5);gap:var(--space-3);position:sticky;top:0;z-index:50}
+.crumb{font-size:13px;color:var(--text-secondary)}
+.crumb b{color:var(--color-primary);font-weight:500}
+.admin-header .right{margin-left:auto;display:flex;align-items:center;gap:var(--space-3)}
+.admin-content{padding:var(--space-5);flex:1}
+.admin-actions{position:sticky;top:var(--admin-header-h);background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-5);z-index:40}
+.admin-actions .spacer{margin-left:auto}
+.setting-group{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:var(--space-5);margin-bottom:var(--space-5)}
+.setting-group h2{font-size:20px;line-height:28px;font-weight:600;color:var(--text-primary)}
+.setting-group .desc{font-size:13px;color:var(--text-secondary);margin:var(--space-1) 0 var(--space-5)}
+.form-grid{max-width:960px}
+.form-grid .field{margin-bottom:var(--space-4)}
+.form-grid .field input,.form-grid .field textarea{width:100%;padding:0 var(--space-3);border:1px solid var(--border-strong);border-radius:var(--radius-md);color:var(--text-primary);background:var(--bg-surface)}
+.form-grid .field input{height:32px}
+.form-grid .field textarea{height:76px;padding:var(--space-2) var(--space-3);resize:vertical;line-height:22px}
+.form-grid .field input:focus,.form-grid .field textarea:focus{outline:none;border-color:var(--color-primary);box-shadow:0 0 0 2px var(--color-primary-light-7)}
+.upload-row{display:flex;gap:var(--space-5);flex-wrap:wrap}
+.upload-box{width:200px}
+.upload-area{width:120px;height:120px;border:1px dashed var(--border);border-radius:var(--radius-md);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-2);color:var(--text-placeholder);font-size:12px;background:var(--bg-surface);cursor:pointer;text-align:center}
+.upload-area:hover{border-color:var(--color-primary);color:var(--color-primary)}
+.upload-area .plus{font-size:22px}
+.upload-ops{display:flex;gap:var(--space-2);margin-top:var(--space-3)}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{background:var(--bg-subtle);color:var(--text-regular);font-weight:500;text-align:left;padding:var(--space-2) var(--space-3);border-bottom:1px solid var(--border-light);font-size:13px}
+.tbl td{padding:var(--space-2) var(--space-3);border-bottom:1px solid var(--border-lighter);height:32px;color:var(--text-regular)}
+.tbl tr:last-child td{border-bottom:none}
+.tbl .row-act{color:var(--color-primary);font-size:13px;cursor:pointer}
+.tbl .row-act.danger{color:var(--color-danger)}
+.switch{width:32px;height:18px;border-radius:9px;background:var(--border-strong);position:relative;display:inline-block;cursor:pointer}
+.switch.on{background:var(--color-primary)}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform var(--dur-fast) var(--ease-std)}
+.switch.on::after{transform:translateX(14px)}
+.editor-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4)}
+.editor-grid.mode-write{grid-template-columns:1fr}
+.editor-grid.mode-preview{grid-template-columns:1fr}
+.editor-pane{border:1px solid var(--border-light);border-radius:var(--radius-md);overflow:hidden;background:var(--bg-surface)}
+.editor-toolbar{display:flex;align-items:center;gap:2px;padding:var(--space-2);border-bottom:1px solid var(--border-light);background:var(--bg-subtle)}
+.tool-btn{width:28px;height:28px;border-radius:var(--radius-sm);display:grid;place-items:center;color:var(--text-regular);font-size:13px}
+.tool-btn:hover{background:var(--bg-surface);color:var(--color-primary)}
+.tool-btn:disabled{opacity:.4;cursor:not-allowed}
+.editor-text{width:100%;min-height:220px;border:none;padding:var(--space-4);font-family:var(--font-mono);font-size:13px;line-height:22px;resize:vertical;color:var(--text-regular)}
+.editor-text:focus{outline:none}
+.editor-preview{padding:var(--space-4);min-height:220px;max-height:420px;overflow:auto}
+.editor-preview .markdown-body{font-size:14px;line-height:22px;max-width:none}
+.tabs{display:inline-flex;background:var(--bg-subtle);border-radius:var(--radius-md);padding:2px;margin-bottom:var(--space-3)}
+.tabs button{padding:var(--space-1) var(--space-3);border-radius:var(--radius-sm);font-size:13px;color:var(--text-regular)}
+.tabs button.on{background:var(--bg-surface);color:var(--color-primary);box-shadow:var(--shadow-1);font-weight:500}
+
+/* 弹窗 */
+.modal-mask{position:absolute;inset:0;background:rgba(16,24,40,.55);z-index:1500;display:none;align-items:center;justify-content:center;padding:var(--space-4)}
+.modal-mask.on{display:flex}
+.modal{width:480px;background:var(--bg-surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-3);overflow:hidden;animation:modalIn var(--dur-base) var(--ease-emph)}
+@keyframes modalIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.modal-head{padding:var(--space-4) var(--space-5);border-bottom:1px solid var(--border-light);display:flex;align-items:center;font-weight:600;color:var(--text-primary)}
+.modal-head .x{margin-left:auto;color:var(--text-secondary);font-size:18px;line-height:1}
+.modal-body{padding:var(--space-5)}
+.modal-foot{padding:var(--space-4) var(--space-5);border-top:1px solid var(--border-light);display:flex;justify-content:flex-end;gap:var(--space-3)}
+.select{height:32px;padding:0 var(--space-3);border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--bg-surface);color:var(--text-primary)}
+
+/* ---------- 移动端适配 ---------- */
+.viewport.mobile .container{padding:0 var(--space-4)}
+.viewport.mobile .front-header .inner{padding:0 var(--space-4)}
+.viewport.mobile .nav,.viewport.mobile .header-right .btn{display:none}
+.viewport.mobile .hamburger{display:grid}
+.viewport.mobile .mobile-logo{display:flex;align-items:center;gap:var(--space-2);font-weight:600;font-size:14px;color:var(--text-primary)}
+.viewport.mobile .hero .inner{flex-direction:column;text-align:center;padding:var(--space-6) var(--space-4);gap:var(--space-4)}
+.viewport.mobile .hero h1{font-size:26px;line-height:34px}
+.viewport.mobile .hero .slogan{font-size:15px;line-height:26px;margin-top:var(--space-2)}
+.viewport.mobile .hero .actions{flex-direction:column;margin-top:var(--space-4);width:100%}
+.viewport.mobile .hero .actions .btn{width:100%}
+.viewport.mobile .avatar{width:96px;height:96px;font-size:26px}
+.viewport.mobile .home-block{padding:var(--space-6) 0}
+.viewport.mobile .placeholder{height:120px}
+.viewport.mobile .about{flex-direction:column;gap:var(--space-5);padding:var(--space-6) 0}
+.viewport.mobile .about-side{width:100%;position:static;text-align:center}
+.viewport.mobile .about-side .avatar{width:96px;height:96px}
+.viewport.mobile .social{flex-direction:row;justify-content:center;flex-wrap:wrap;gap:var(--space-2)}
+.viewport.mobile .social a{padding:var(--space-2) var(--space-3);background:var(--bg-subtle);border-radius:var(--radius-md)}
+.viewport.mobile .email{justify-content:center}
+.viewport.mobile .markdown-body{font-size:15px;line-height:26px}
+.viewport.mobile .page-404 .acts{flex-direction:column;width:100%;max-width:280px}
+.viewport.mobile .page-404 .acts .btn{width:100%}
+.viewport.mobile .auth-card,.viewport.mobile .auth-card.setup{width:100%;border:none;box-shadow:none;background:var(--bg-surface);padding:var(--space-5)}
+.viewport.mobile .auth-wrap{background:var(--bg-surface);padding:var(--space-4)}
+.viewport.mobile .admin{flex-direction:column}
+.viewport.mobile .admin-side{position:fixed;left:0;top:0;bottom:0;z-index:1000;width:280px;transform:translateX(-100%);transition:transform var(--dur-base) var(--ease-emph);box-shadow:var(--shadow-3)}
+.viewport.mobile .admin-side.on{transform:none}
+.viewport.mobile .admin-header{padding:0 var(--space-4)}
+.viewport.mobile .admin-content{padding:var(--space-4)}
+.viewport.mobile .admin-actions{position:sticky;top:auto;bottom:0;margin-bottom:0}
+.viewport.mobile .admin-actions .btn{flex:1}
+.viewport.mobile .editor-grid{grid-template-columns:1fr}
+.viewport.mobile .upload-row{flex-direction:column}
+.viewport.mobile .social-card{border:1px solid var(--border-light);border-radius:var(--radius-md);padding:var(--space-4);margin-bottom:var(--space-3);background:var(--bg-surface)}
+.viewport.mobile .tbl-wrap{display:none}
+.viewport.mobile .social-list{display:block}
+.only-mobile{display:none}
+</style>
+</head>
+<body>
+
+<!-- ============ 评审外壳 ============ -->
+<div class="review-bar">
+  <span class="rb-title"><strong>JID Website · 阶段一界面原型</strong></span>
+  <span class="rb-group">视口：
+    <button class="rb-btn on" data-vp="desktop" onclick="setVp('desktop')">桌面 1280px</button>
+    <button class="rb-btn" data-vp="mobile" onclick="setVp('mobile')">移动 375px</button>
+  </span>
+  <span class="rb-group">页面：
+    <button class="rb-btn on" data-page="home" onclick="showPage('home')">首页</button>
+    <button class="rb-btn" data-page="about" onclick="showPage('about')">关于页</button>
+    <button class="rb-btn" data-page="404" onclick="showPage('404')">404</button>
+    <button class="rb-btn" data-page="login" onclick="showPage('login')">登录页</button>
+    <button class="rb-btn" data-page="setup" onclick="showPage('setup')">初始化页</button>
+    <button class="rb-btn" data-page="admin" onclick="showPage('admin')">后台·站点配置</button>
+    <button class="rb-btn" data-page="states" onclick="showPage('states')">三态演示</button>
+  </span>
+  <span class="rb-hint">所有取值来自《设计基调.md》</span>
+  <span class="rb-note">评审提示：点击「首页」的汉堡图标看移动抽屉；后台「添加社交链接」会弹窗；Markdown 编辑区上方可切换只写/并排/只预览。</span>
+</div>
+
+<div class="viewport" id="viewport">
+
+  <!-- ============ 前台：首页 / 关于页 / 404 ============ -->
+  <div id="page-front">
+    <header class="front-header">
+      <div class="inner">
+        <button class="hamburger only-mobile" onclick="toggleDrawer()" aria-label="打开菜单">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+        </button>
+        <div class="mobile-logo"><span class="mark">J</span>JID Website</div>
+        <a class="logo only-desktop" href="javascript:;" onclick="showPage('home')"><span class="mark">J</span>JID Website</a>
+        <nav class="nav only-desktop">
+          <a href="javascript:;" class="on" onclick="showPage('home')">首页</a>
+          <a href="javascript:;" onclick="showPage('home')">博客</a>
+          <a href="javascript:;" onclick="showPage('home')">网盘</a>
+          <a href="javascript:;" class="" onclick="showPage('about')" id="navAbout">关于</a>
+        </nav>
+        <div class="header-right">
+          <button class="btn ghost" onclick="showPage('login')" title="访客入口：进入后台">后台</button>
+          <button class="btn primary only-desktop" onclick="showPage('setup')" title="未初始化时的入口">初始化站点</button>
+        </div>
+      </div>
+      <div class="drawer-mask" id="drawerMask" onclick="toggleDrawer()"></div>
+      <div class="drawer" id="drawer" role="dialog" aria-label="移动端菜单">
+        <div class="d-head"><span class="logo"><span class="mark">J</span>JID Website</span><button class="btn ghost sm" onclick="toggleDrawer()">关闭</button></div>
+        <div class="d-body">
+          <a class="d-item on" href="javascript:;" onclick="toggleDrawer();showPage('home')">首页</a>
+          <a class="d-item" href="javascript:;" onclick="toggleDrawer();showPage('home')">博客</a>
+          <a class="d-item" href="javascript:;" onclick="toggleDrawer();showPage('home')">网盘</a>
+          <a class="d-item" href="javascript:;" onclick="toggleDrawer();showPage('about')">关于</a>
+          <div class="d-sep"></div>
+        </div>
+        <div class="d-foot">
+          <button class="btn primary block" onclick="toggleDrawer();showPage('setup')">初始化站点</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 首页 -->
+    <section id="view-home">
+      <div class="setup-banner">
+        <span>⚠</span><span>站点尚未初始化，后台无法进入。请先创建管理员账号。</span>
+        <button class="btn ghost" onclick="showPage('setup')">前往初始化 →</button>
+      </div>
+      <div class="hero">
+        <div class="inner">
+          <div>
+            <h1>JID Website</h1>
+            <p class="slogan">一个写着代码、也写着生活的个人站点。这里放长文、文件，和一些还没想清楚的想法。</p>
+            <div class="actions">
+              <button class="btn primary" onclick="showPage('home')">浏览文章</button>
+              <button class="btn default" onclick="showPage('home')">进入网盘</button>
+            </div>
+          </div>
+          <div class="avatar" title="头像占位">JID</div>
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="home-block">
+          <div class="section-head">
+            <h2 class="h2">最新文章</h2>
+            <span class="link">查看全部 →</span>
+          </div>
+          <div class="placeholder">
+            <div class="placeholder-inner" style="text-align:center">
+              <div class="ico">✎</div>
+              <div class="txt" style="margin-top:var(--space-3)">博客模块将在阶段三上线，这里会显示最新发布的文章。</div>
+              <div class="tag info" style="margin-top:var(--space-3)">即将上线</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="home-block" style="padding-top:0">
+          <div class="section-head">
+            <h2 class="h2">最新文件</h2>
+            <span class="link">查看全部 →</span>
+          </div>
+          <div class="placeholder">
+            <div class="placeholder-inner" style="text-align:center">
+              <div class="ico">▤</div>
+              <div class="txt" style="margin-top:var(--space-3)">网盘功能将在阶段二上线，这里会显示最新上传的公开文件。</div>
+              <div class="tag info" style="margin-top:var(--space-3)">即将上线</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 关于页 -->
+    <section id="view-about" style="display:none">
+      <div class="container">
+        <div class="about">
+          <aside class="about-side">
+            <div class="avatar" title="头像占位">JID</div>
+            <div class="nick">JID</div>
+            <div class="sign">独立开发者，喜欢写工具，也喜欢折腾服务器。</div>
+            <div class="social">
+              <a href="javascript:;" title="社交链接：GitHub"><span>⚡</span> GitHub</a>
+              <a href="javascript:;" title="社交链接：微博"><span>🐦</span> 微博</a>
+              <a href="javascript:;" title="社交链接：RSS"><span>◔</span> RSS 订阅</a>
+            </div>
+            <div class="email"><span>✉</span><a href="mailto:jid@example.com">jid@example.com</a></div>
+          </aside>
+          <article class="markdown-body">
+            <h1 style="font-size:28px;line-height:36px;font-weight:600;color:var(--text-primary);margin-bottom:var(--space-5)">关于我</h1>
+            <p>你好，我是 JID。这个站点是我一个人的小角落，用来放一些**值得被写下来的东西**。</p>
+            <p>平时主要写 <code>Rust</code> 和 <code>Vue</code>，偶尔折腾点基础设施。写代码之外，还喜欢拍点胶片、煮点咖啡。</p>
+            <h3>这个站点有什么</h3>
+            <ul>
+              <li><strong>博客</strong> —— 偏技术的长文，偶尔也写点别的</li>
+              <li><strong>网盘</strong> —— 公开的图片、附件和文档，可搜索可预览</li>
+              <li><strong>关于页</strong> —— 就是你现在看到的这个</li>
+            </ul>
+            <blockquote>所有的媒体资源都放在站内网盘里，换图只要替换文件，文章里的地址不用改。</blockquote>
+            <h3>常用命令</h3>
+            <pre><code>fn main() {
+    let cfg = Config::load()?;
+    server::run(cfg).await
+}</code></pre>
+            <h3>技术栈</h3>
+            <div class="md-table-wrap">
+              <table>
+                <thead><tr><th>部分</th><th>选型</th><th>说明</th></tr></thead>
+                <tbody>
+                  <tr><td>后端</td><td>Rust + Axum</td><td>异步，内存占用低</td></tr>
+                  <tr><td>前端</td><td>Vue 3 + Vite</td><td>组合式 API</td></tr>
+                  <tr><td>UI</td><td>Element Plus</td><td>主题变量可覆盖</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>想聊聊技术或者发现了什么 bug，随时<a href="mailto:jid@example.com">写信给我</a>。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 404 -->
+    <section id="view-404" style="display:none">
+      <div class="page-404">
+        <div class="code">404</div>
+        <h1 class="h1">这个页面走丢了</h1>
+        <p class="d">你要找的内容可能已被移动、改名，或者从来就不存在。</p>
+        <div class="acts">
+          <button class="btn primary" onclick="showPage('home')">返回首页</button>
+          <button class="btn ghost" onclick="showPage('home')">浏览文章</button>
+          <button class="btn ghost" onclick="showPage('about')">关于我</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="front-footer" id="frontFooter">
+      <div class="inner">
+        <span>© 2026 JID Website</span>
+        <span>豫ICP备2026XXXXXX号</span>
+        <div class="footer-links">
+          <a href="javascript:;">GitHub</a>
+          <a href="javascript:;">Email</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ============ 登录页 ============ -->
+  <section id="page-login" style="display:none">
+    <div class="auth-wrap">
+      <div class="auth-card">
+        <div class="auth-brand"><span class="mark">J</span>JID Website</div>
+        <h2>登录后台</h2>
+        <p class="sub">使用管理员账号进入管理后台</p>
+        <div class="field">
+          <label for="lgUser">用户名</label>
+          <input id="lgUser" placeholder="请输入管理员用户名" autocomplete="username">
+        </div>
+        <div class="field">
+          <label for="lgPass">密码</label>
+          <input id="lgPass" type="password" placeholder="请输入密码" autocomplete="current-password">
+        </div>
+        <div class="checkbox-row">
+          <span class="switch" onclick="this.classList.toggle('on')" title="记住登录状态"></span>
+          记住登录状态
+        </div>
+        <button class="btn primary block" onclick="fakeLogin(this)" title="提交登录">登 录</button>
+        <div class="auth-err" id="lgErr" style="display:none">用户名或密码错误</div>
+      </div>
+      <button class="auth-back" onclick="showPage('home')">← 返回首页</button>
+    </div>
+  </section>
+
+  <!-- ============ 初始化页 ============ -->
+  <section id="page-setup" style="display:none">
+    <div class="auth-wrap">
+      <div class="auth-card setup">
+        <div class="auth-brand"><span class="mark">J</span>JID Website</div>
+        <div class="warn-box">
+          <b>⚠ 一次性操作</b>
+          此操作只能进行一次，完成后永久关闭，无法再创建第二个账号。密码没有找回功能，请务必自行牢记。
+        </div>
+        <div class="alert-err" id="suErr" style="display:none">用户名或密码不正确</div>
+        <h2>初始化站点</h2>
+        <p class="sub">创建唯一的管理员账号</p>
+        <div class="field">
+          <label for="suUser">用户名<span class="req">*</span></label>
+          <input id="suUser" placeholder="3–32 个字符" oninput="suHint(this)">
+          <div class="hint" id="suUserHint">创建后不可修改，将作为后台登录账号。</div>
+        </div>
+        <div class="field">
+          <label for="suPass">密码<span class="req">*</span></label>
+          <input id="suPass" type="password" placeholder="至少 10 位，含字母和数字" oninput="suStrength()">
+          <div class="strength" id="suBar"><i></i><i></i><i></i></div>
+          <div class="hint" id="suPassHint">至少 10 位，且需包含字母和数字。</div>
+        </div>
+        <div class="field">
+          <label for="suPass2">确认密码<span class="req">*</span></label>
+          <input id="suPass2" type="password" placeholder="再次输入密码" oninput="suMatch()">
+          <div class="err" id="suMatchErr" style="display:none">两次输入的密码不一致</div>
+        </div>
+        <button class="btn primary block" onclick="fakeSetup(this)" title="创建管理员账号">创建管理员账号</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 后台 ============ -->
+  <section id="page-admin" style="display:none">
+    <div class="admin">
+      <div class="drawer-mask" id="adminMask" onclick="toggleAdminSide()"></div>
+      <aside class="admin-side" id="adminSide">
+        <div class="admin-brand"><span class="mark">J</span>JID 后台</div>
+        <div class="admin-nav">
+          <div class="admin-group">概览</div>
+          <div class="admin-item" onclick="adminNav(this,'仪表盘','看板、访问量、最近动态')"><span>▤</span>仪表盘</div>
+          <div class="admin-group">博客</div>
+          <div class="admin-item" onclick="adminNav(this,'博客','文章列表：筛选、排序、批量操作')"><span>✎</span>文章</div>
+          <div class="admin-item" onclick="adminNav(this,'博客','分类与标签的增删改与排序')"><span>◈</span>分类标签</div>
+          <div class="admin-group">网盘</div>
+          <div class="admin-item" onclick="adminNav(this,'网盘','文件树、上传下载、权限设置')"><span>▥</span>文件管理</div>
+          <div class="admin-item" onclick="adminNav(this,'网盘','博客素材仓库与引用统计')"><span>◫</span>媒体资源库</div>
+          <div class="admin-group">外观与内容</div>
+          <div class="admin-item on" onclick="adminNav(this,'外观与内容','站点名称、Logo、Slogan、SEO、页脚')"><span>◐</span>站点配置</div>
+          <div class="admin-item" onclick="adminNav(this,'外观与内容','关于页 Markdown 正文')"><span>❝</span>关于页正文</div>
+          <div class="admin-group">系统</div>
+          <div class="admin-item" onclick="adminNav(this,'系统','管理员账号与系统信息')"><span>⚙</span>系统设置</div>
+        </div>
+        <div class="foot">v0.1.0 · 阶段一</div>
+      </aside>
+      <div class="admin-main">
+        <div class="admin-header">
+          <button class="hamburger only-mobile" onclick="toggleAdminSide()" aria-label="打开后台菜单">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+          </button>
+          <div class="crumb only-desktop">外观与内容 / <b id="crumbNow">站点配置</b></div>
+          <div class="crumb only-mobile" id="crumbMobile">站点配置</div>
+          <div class="right">
+            <button class="btn ghost sm only-desktop" title="主题切换（阶段一不实现）">🌙</button>
+            <span style="width:1px;height:20px;background:var(--border-lighter)"></span>
+            <button class="btn ghost sm" onclick="showPage('home')" title="退出登录">登出</button>
+          </div>
+        </div>
+        <div class="admin-content">
+          <div id="adminPanelSite">
+            <div class="admin-actions">
+              <span class="caption">最后发布：2026-11-27 14:02 · 有 2 项未发布的修改</span>
+              <span class="spacer"></span>
+              <button class="btn default sm" onclick="toast('草稿已保存，前台不受影响')" title="保存草稿，不生效">保存草稿</button>
+              <button class="btn primary sm" onclick="toast('已发布，前台立即生效')" title="保存并发布，前台立即生效">保存并发布</button>
+            </div>
+
+            <div class="setting-group">
+              <h2>站点基础信息</h2>
+              <p class="desc">站点名称、Slogan、SEO 描述 —— 修改后前台立即生效。</p>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="stName">站点名称<span class="req">*</span></label>
+                  <input id="stName" value="JID Website">
+                  <div class="hint">显示在导航栏、Hero Bar 与页脚。</div>
+                </div>
+                <div class="field">
+                  <label for="stSlogan">站点 Slogan</label>
+                  <input id="stSlogan" value="一个写着代码、也写着生活的个人站点。">
+                  <div class="hint">最多 60 字，超过部分前台省略显示。</div>
+                </div>
+                <div class="field">
+                  <label for="stSeo">SEO 描述</label>
+                  <textarea id="stSeo">个人综合站点：博客、树形网盘与个人主页，后台统一管理。</textarea>
+                  <div class="hint">最多 160 字，用于搜索引擎结果摘要。</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-group">
+              <h2>品牌素材</h2>
+              <p class="desc">Logo 与头像会显示在导航栏、Hero Bar 和关于页。</p>
+              <div class="upload-row">
+                <div class="upload-box">
+                  <div class="upload-area" onclick="toast('打开文件选择（原型不实现）')" title="点击上传 Logo">
+                    <span class="plus">＋</span><span>点击上传</span><span>或拖拽到此</span><span>120×120</span>
+                  </div>
+                  <div class="upload-ops">
+                    <button class="btn default sm" onclick="toast('打开文件选择（原型不实现）')">更换</button>
+                    <button class="btn ghost sm" onclick="toast('已移除 Logo')">移除</button>
+                  </div>
+                </div>
+                <div class="upload-box">
+                  <div class="upload-area" onclick="toast('打开文件选择（原型不实现）')" title="点击上传头像">
+                    <span class="plus">＋</span><span>点击上传</span><span>或拖拽到此</span><span>120×120</span>
+                  </div>
+                  <div class="upload-ops">
+                    <button class="btn default sm" onclick="toast('打开文件选择（原型不实现）')">更换</button>
+                    <button class="btn ghost sm" onclick="toast('已移除头像')">移除</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-group">
+              <h2>页脚与社交</h2>
+              <p class="desc">页脚内容与社交链接。留空的项前台会自动隐藏。</p>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="stCopy">页脚版权文字</label>
+                  <input id="stCopy" value="© 2026 JID Website">
+                </div>
+                <div class="field">
+                  <label for="stIcp">备案号</label>
+                  <input id="stIcp" value="豫ICP备2026XXXXXX号">
+                </div>
+              </div>
+              <div style="margin-top:var(--space-5)">
+                <div class="section-head" style="margin-bottom:var(--space-3)">
+                  <h3 class="h3" style="font-size:16px">社交链接</h3>
+                  <button class="btn ghost sm" onclick="openModal()" title="添加社交链接">＋ 添加链接</button>
+                </div>
+                <div class="tbl-wrap">
+                  <table class="tbl">
+                    <thead><tr><th style="width:56px">图标</th><th>名称</th><th style="width:38%">链接</th><th style="width:80px">排序</th><th style="width:72px">启用</th><th style="width:100px">操作</th></tr></thead>
+                    <tbody>
+                      <tr><td>⚡</td><td>GitHub</td><td>https://github.com/jid</td><td><span class="row-act">↑</span> <span class="row-act">↓</span></td><td><span class="switch on" onclick="this.classList.toggle('on')"></span></td><td><span class="row-act">编辑</span> · <span class="row-act danger" onclick="toast('删除需二次确认（原型不实现）')">删除</span></td></tr>
+                      <tr><td>🐦</td><td>微博</td><td>https://weibo.com/jid</td><td><span class="row-act">↑</span> <span class="row-act">↓</span></td><td><span class="switch on" onclick="this.classList.toggle('on')"></span></td><td><span class="row-act">编辑</span> · <span class="row-act danger" onclick="toast('删除需二次确认（原型不实现）')">删除</span></td></tr>
+                      <tr><td>◔</td><td>RSS</td><td>https://jid.example.com/rss.xml</td><td><span class="row-act">↑</span> <span class="row-act">↓</span></td><td><span class="switch" onclick="this.classList.toggle('on')"></span></td><td><span class="row-act">编辑</span> · <span class="row-act danger" onclick="toast('删除需二次确认（原型不实现）')">删除</span></td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="social-list">
+                  <div class="social-card"><div style="display:flex;align-items:center;gap:var(--space-2)"><span>⚡</span><b>GitHub</b><span class="tag primary" style="margin-left:auto">启用</span></div><div class="caption" style="margin-top:var(--space-2)">https://github.com/jid</div><div style="margin-top:var(--space-3);display:flex;gap:var(--space-3)"><span class="row-act">编辑</span><span class="row-act danger">删除</span></div></div>
+                  <div class="social-card"><div style="display:flex;align-items:center;gap:var(--space-2)"><span>🐦</span><b>微博</b><span class="tag primary" style="margin-left:auto">启用</span></div><div class="caption" style="margin-top:var(--space-2)">https://weibo.com/jid</div><div style="margin-top:var(--space-3);display:flex;gap:var(--space-3)"><span class="row-act">编辑</span><span class="row-act danger">删除</span></div></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-group">
+              <h2>关于页正文</h2>
+              <p class="desc">用 Markdown 书写。右侧预览与前台关于页使用同一个渲染组件，效果完全一致。</p>
+              <div class="tabs">
+                <button class="on" onclick="setEditorMode('split',this)">并排</button>
+                <button onclick="setEditorMode('write',this)">只写</button>
+                <button onclick="setEditorMode('preview',this)">只预览</button>
+              </div>
+              <div class="editor-grid" id="editorGrid">
+                <div class="editor-pane" id="writePane">
+                  <div class="editor-toolbar">
+                    <span class="tool-btn" title="标题">H</span>
+                    <span class="tool-btn" title="加粗"><b>B</b></span>
+                    <span class="tool-btn" title="斜体"><i>I</i></span>
+                    <span class="tool-btn" title="引用">❝</span>
+                    <span class="tool-btn" title="代码块">&lt;/&gt;</span>
+                    <span class="tool-btn" title="表格">▦</span>
+                    <span class="tool-btn" title="链接">🔗</span>
+                    <span class="tool-btn" title="图片">🖼</span>
+                    <span class="tool-btn" title="分割线">―</span>
+                    <span class="tool-btn" title="撤销">↶</span>
+                    <span class="tool-btn" title="重做">↷</span>
+                  </div>
+                  <textarea class="editor-text" oninput="renderPreview(this.value)" id="edText"># 关于我
+
+你好，我是 JID。这个站点是我一个人的小角落。
+
+平时主要写 `Rust` 和 `Vue`，偶尔折腾点基础设施。
+
+> 所有的媒体资源都放在站内网盘里。</textarea>
+                </div>
+                <div class="editor-pane" id="previewPane">
+                  <div class="editor-toolbar"><span class="caption">实时预览 · 与前台一致</span></div>
+                  <div class="editor-preview markdown-body" id="edPreview"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 其他后台页占位 -->
+          <div id="adminPanelOther" style="display:none">
+            <div class="setting-group">
+              <h2 id="otherTitle">页面占位</h2>
+              <p class="desc" id="otherDesc">该页面属于后续阶段，阶段一只交付后台框架与站点配置页。</p>
+              <div class="state-block">
+                <div class="ico">▤</div>
+                <div class="t">这个模块还没做</div>
+                <div class="d">阶段一只交付后台整体框架、登录鉴权与站点配置页，本页仅用于演示后台框架的导航与布局是否顺手。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 三态演示 ============ -->
+  <section id="page-states" style="display:none">
+    <div class="container" style="padding-top:var(--space-6)">
+      <h1 class="h1">三态演示</h1>
+      <p class="caption" style="margin-bottom:var(--space-5)">空状态、加载态（骨架屏）、错误态 —— 三者位置与高度一致，切换时页面不跳动。</p>
+
+      <div class="card" style="margin-bottom:var(--space-5)">
+        <h3 class="h3" style="font-size:16px;margin-bottom:var(--space-4)">空状态</h3>
+        <div class="state-block">
+          <div class="ico">◌</div>
+          <div class="t">这里还没有文章</div>
+          <div class="d">发布第一篇文章后，它就会出现在这里。</div>
+          <button class="btn primary">去写第一篇</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:var(--space-5)">
+        <h3 class="h3" style="font-size:16px;margin-bottom:var(--space-4)">加载态（骨架屏）</h3>
+        <div style="padding:var(--space-4) 0">
+          <div class="skel skel-title"></div>
+          <div class="skel skel-line" style="width:92%"></div>
+          <div class="skel skel-line" style="width:70%"></div>
+          <div class="skel skel-title" style="margin-top:var(--space-5)"></div>
+          <div class="skel skel-line" style="width:86%"></div>
+          <div class="skel skel-line" style="width:60%"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:var(--space-5)">
+        <h3 class="h3" style="font-size:16px;margin-bottom:var(--space-4)">错误态</h3>
+        <div class="state-block err">
+          <div class="ico">⚠</div>
+          <div class="t">加载失败</div>
+          <div class="d">服务暂时无法访问，可能是网络波动或服务正在重启。</div>
+          <button class="btn primary">重新加载</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="h3" style="font-size:16px;margin-bottom:var(--space-4)">状态标签语义（全局统一）</h3>
+        <div style="display:flex;gap:var(--space-3);flex-wrap:wrap;align-items:center">
+          <span class="tag success">公开</span>
+          <span class="tag warning">私有</span>
+          <span class="tag info">草稿</span>
+          <span class="tag primary">继承</span>
+          <span class="caption" style="width:100%;margin-top:var(--space-2)">公开=绿 / 私有=橙 / 草稿=灰 / 继承=蓝。状态标签必带文字，不靠颜色单独承载信息。</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 弹窗（添加社交链接） ============ -->
+  <div class="modal-mask" id="modalMask" onclick="if(event.target===this)closeModal()">
+    <div class="modal" role="dialog" aria-label="添加社交链接">
+      <div class="modal-head">添加社交链接 <span class="x" onclick="closeModal()" title="关闭">×</span></div>
+      <div class="modal-body">
+        <div class="field"><label>名称<span class="req">*</span></label><input placeholder="例如 GitHub"></div>
+        <div class="field"><label>链接<span class="req">*</span></label><input placeholder="https://github.com/yourname"><div class="hint">必须以 http:// 或 https:// 开头。</div></div>
+        <div class="field"><label>图标</label><select class="select" style="width:100%"><option>⚡ GitHub</option><option>🐦 微博</option><option>✉ 邮箱</option><option>◔ RSS</option></select></div>
+        <div class="field"><label>排序</label><input type="number" value="1" style="width:100px"></div>
+        <div class="checkbox-row" style="margin-bottom:0"><span class="switch on" onclick="this.classList.toggle('on')"></span>在前台显示这个链接</div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn default" onclick="closeModal()">取消</button>
+        <button class="btn primary" onclick="closeModal();toast('社交链接已添加')">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Toast ============ -->
+  <div id="toast" style="position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:var(--text-primary);color:#fff;padding:10px 18px;border-radius:var(--radius-md);font-size:13px;box-shadow:var(--shadow-3);opacity:0;pointer-events:none;transition:opacity var(--dur-base) var(--ease-std);z-index:3200"></div>
+
+</div>
+
+<script>
+/* ---------- 视口切换 ---------- */
+function setVp(v){
+  document.getElementById('viewport').classList.toggle('mobile', v==='mobile');
+  document.querySelectorAll('[data-vp]').forEach(b=>b.classList.toggle('on', b.dataset.vp===v));
+  document.querySelectorAll('[data-vp]').forEach(b=>{
+    b.classList.toggle('on', b.dataset.vp===v);
+  });
+  if(v==='mobile'){ closeDrawer(); }
+}
+
+/* ---------- 页面切换 ---------- */
+function showPage(p){
+  document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('on', b.dataset.page===p));
+  ['home','about','404'].forEach(function(k){
+    var el=document.getElementById('view-'+k); if(el) el.style.display = (p==='front'||p==='home'||p==='about'||p==='404') ? '' : 'none';
+  });
+  document.getElementById('page-front').style.display = (p==='home'||p==='about'||p==='404')?'':'none';
+  document.getElementById('page-login').style.display = (p==='login')?'':'none';
+  document.getElementById('page-setup').style.display = (p==='setup')?'':'none';
+  document.getElementById('page-admin').style.display = (p==='admin')?'':'none';
+  document.getElementById('page-states').style.display = (p==='states')?'':'none';
+
+  if(p==='home'){ document.getElementById('view-home').style.display=''; document.getElementById('view-about').style.display='none'; document.getElementById('view-404').style.display='none'; document.getElementById('frontFooter').style.display=''; }
+  if(p==='about'){ document.getElementById('view-home').style.display='none'; document.getElementById('view-about').style.display=''; document.getElementById('view-404').style.display='none'; document.getElementById('frontFooter').style.display=''; }
+  if(p==='404'){ document.getElementById('view-home').style.display='none'; document.getElementById('view-about').style.display='none'; document.getElementById('view-404').style.display=''; document.getElementById('frontFooter').style.display='none'; }
+  if(p==='admin'){ setAdminPanel('站点配置','外观与内容','站点名称、Logo、Slogan、SEO、页脚'); }
+  closeDrawer();
+}
+
+/* ---------- 抽屉 ---------- */
+function toggleDrawer(){
+  var d=document.getElementById('drawer'), m=document.getElementById('drawerMask');
+  var open=!d.classList.contains('on');
+  d.classList.toggle('on',open); m.classList.toggle('on',open);
+}
+function closeDrawer(){
+  document.getElementById('drawer').classList.remove('on');
+  document.getElementById('drawerMask').classList.remove('on');
+}
+function toggleAdminSide(){
+  var s=document.getElementById('adminSide'), m=document.getElementById('adminMask');
+  var open=!s.classList.contains('on');
+  s.classList.toggle('on',open); m.classList.toggle('on',open);
+}
+
+/* ---------- 后台菜单 ---------- */
+function adminNav(el, group, desc){
+  document.querySelectorAll('.admin-item').forEach(function(i){i.classList.remove('on')});
+  el.classList.add('on');
+  document.getElementById('crumbNow').textContent=el.textContent.trim();
+  document.getElementById('crumbMobile').textContent=el.textContent.trim();
+  var isSite = el.textContent.indexOf('站点配置')>=0;
+  document.getElementById('adminPanelSite').style.display = isSite?'':'none';
+  document.getElementById('adminPanelOther').style.display = isSite?'none':'';
+  if(!isSite){
+    document.getElementById('otherTitle').textContent = el.textContent.trim();
+    document.getElementById('otherDesc').textContent = desc+' —— 该页面属于后续阶段，阶段一只交付后台框架与站点配置页。';
+  }
+}
+function setAdminPanel(title,group,desc){
+  document.getElementById('adminPanelSite').style.display='';
+  document.getElementById('adminPanelOther').style.display='none';
+}
+
+/* ---------- Markdown 预览（简化，够看排版） ---------- */
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function md(src){
+  var lines=src.split('\n'), out=[], inCode=false, codeBuf=[];
+  lines.forEach(function(l){
+    if(l.indexOf('```')===0){ if(inCode){ out.push('<pre><code>'+esc(codeBuf.join('\n'))+'</code></pre>'); codeBuf=[]; } inCode=!inCode; return; }
+    if(inCode){ codeBuf.push(l); return; }
+    if(/^# /.test(l)){ out.push('<h2>'+inline(l.slice(2))+'</h2>'); return; }
+    if(/^## /.test(l)){ out.push('<h3>'+inline(l.slice(3))+'</h3>'); return; }
+    if(/^> /.test(l)){ out.push('<blockquote>'+inline(l.slice(2))+'</blockquote>'); return; }
+    if(/^[-*] /.test(l)){ if(out[out.length-1]&&out[out.length-1].indexOf('<ul')===0){ out[out.length-1]=out[out.length-1].replace('</ul>','')+'<li>'+inline(l.slice(2))+'</li></ul>'; } else { out.push('<ul><li>'+inline(l.slice(2))+'</li></ul>'); } return; }
+    if(l.trim()===''){ return; }
+    out.push('<p>'+inline(l)+'</p>');
+  });
+  return out.join('');
+}
+function inline(s){
+  return esc(s)
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g,'<em>$1</em>');
+}
+function renderPreview(v){ document.getElementById('edPreview').innerHTML = md(v); }
+
+/* ---------- 编辑器布局切换 ---------- */
+function setEditorMode(mode, btn){
+  document.querySelectorAll('.tabs button').forEach(function(b){b.classList.remove('on')});
+  btn.classList.add('on');
+  var g=document.getElementById('editorGrid');
+  g.className='editor-grid'+(mode==='split'?'':' mode-'+mode);
+}
+
+/* ---------- 初始化页交互 ---------- */
+function suHint(el){
+  var h=document.getElementById('suUserHint');
+  if(el.value==='') h.textContent='创建后不可修改，将作为后台登录账号。';
+  else if(el.value.length<3) h.textContent='用户名至少 3 个字符';
+  else if(el.value.length>32) h.textContent='用户名不能超过 32 个字符';
+  else h.textContent='用户名可用。创建后不可修改。';
+  h.style.color = (el.value.length>0 && (el.value.length<3||el.value.length>32)) ? 'var(--color-danger)':'var(--text-secondary)';
+}
+function suStrength(){
+  var p=document.getElementById('suPass').value, bar=document.getElementById('suBar'), hint=document.getElementById('suPassHint');
+  var strong = p.length>=12 && /[a-zA-Z]/.test(p) && /\d/.test(p);
+  var mid = p.length>=10 && /[a-zA-Z]/.test(p) && /\d/.test(p);
+  bar.className='strength'+(strong?' s3':(mid?' s2':(p?' s1':'')));
+  if(!p){ hint.textContent='至少 10 位，且需包含字母和数字。'; hint.style.color='var(--text-secondary)'; }
+  else if(strong){ hint.textContent='强度：强'; hint.style.color='var(--color-success)'; }
+  else if(mid){ hint.textContent='强度：中，建议再长一些。'; hint.style.color='var(--color-warning)'; }
+  else { hint.textContent='太弱：'+(p.length<10?'至少 10 位；':'')+(!/\d/.test(p)?'需含数字；':'')+(!/[a-zA-Z]/.test(p)?'需含字母。':''); hint.style.color='var(--color-danger)'; }
+}
+function suMatch(){
+  var a=document.getElementById('suPass').value, b=document.getElementById('suPass2').value;
+  var e=document.getElementById('suMatchErr');
+  if(b===''){ e.style.display='none'; return; }
+  if(a!==b){ e.style.display=''; } else { e.style.display='none'; }
+}
+
+/* ---------- 假交互 ---------- */
+function fakeLogin(btn){
+  btn.disabled=true; btn.textContent='登录中…';
+  setTimeout(function(){
+    var u=document.getElementById('lgUser').value, p=document.getElementById('lgPass').value;
+    btn.disabled=false; btn.textContent='登 录';
+    if(!u || !p){ document.getElementById('lgErr').textContent='请输入用户名和密码'; document.getElementById('lgErr').style.display=''; return; }
+    document.getElementById('lgErr').textContent='用户名或密码错误';
+    document.getElementById('lgErr').style.display='';
+  },600);
+}
+function fakeSetup(btn){
+  var u=document.getElementById('suUser').value, p=document.getElementById('suPass').value, p2=document.getElementById('suPass2').value;
+  var err=document.getElementById('suErr');
+  err.style.display='none';
+  if(u.length<3){ err.textContent='用户名至少 3 个字符'; err.style.display=''; return; }
+  if(p!==p2){ err.textContent='两次输入的密码不一致'; err.style.display=''; return; }
+  if(p.length<10 || !/\d/.test(p) || !/[a-zA-Z]/.test(p)){ err.textContent='密码至少 10 位，且需包含字母和数字'; err.style.display=''; return; }
+  btn.disabled=true; btn.textContent='创建中…';
+  setTimeout(function(){ toast('初始化成功，已自动登录，正在进入后台…'); setTimeout(function(){ showPage('admin'); },900); },800);
+}
+function openModal(){ document.getElementById('modalMask').classList.add('on'); }
+function closeModal(){ document.getElementById('modalMask').classList.remove('on'); }
+var toastTimer=null;
+function toast(msg){
+  var t=document.getElementById('toast'); t.textContent=msg; t.style.opacity='1';
+  clearTimeout(toastTimer); toastTimer=setTimeout(function(){ t.style.opacity='0'; },2200);
+}
+
+/* ---------- 初始化 ---------- */
+renderPreview(document.getElementById('edText').value);
+document.getElementById('modalMask').addEventListener('click',function(e){ if(e.target===this) closeModal(); });
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'){ closeDrawer(); closeModal(); document.getElementById('adminSide').classList.remove('on'); document.getElementById('adminMask').classList.remove('on'); }
+});
+</script>
+</body>
+</html>
