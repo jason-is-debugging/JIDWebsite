@@ -4,9 +4,15 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.80"
 
+# 二进制名称显式指定 —— 契约 §五 之二要求 `cargo run --bin reset-admin`，
+# 而 Rust 的文件名默认只能用下划线（`reset_admin`）。
+[[bin]]
+name = "reset-admin"
+path = "src/bin/reset_admin.rs"
+
 [dependencies]
 # HTTP 框架与运行时
-axum = { version = "0.8", features = ["macros"] }
+axum = { version = "0.8", features = ["macros", "multipart"] }
 tokio = { version = "1", features = ["full"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["cors", "trace", "timeout", "limit", "fs", "compression-gzip", "request-id"] }
@@ -46,13 +52,17 @@ thiserror = "2"
 # 仓储 trait 的异步支持
 async-trait = "0.1"
 
+# 流工具：文件流返回与 multipart 流处理
+futures = "0.3"
+tokio-util = { version = "0.7", features = ["io"] }
+
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 tokio = { version = "1", features = ["full", "test-util"] }
 futures = "0.3"
 serde_json = "1"
-axum = { version = "0.8", features = ["macros"] }
+axum = { version = "0.8", features = ["macros", "multipart"] }
 
 [profile.release]
 lto = true

@@ -22,7 +22,9 @@ pub fn api_router(state: AppState) -> Router {
         .route("/setup/status", get(handlers::setup::status))
         .route("/setup/admin", post(handlers::setup::create_admin))
         .route("/auth/login", post(handlers::auth::login))
-        .route("/site-config", get(handlers::site_config::get_published));
+        .route("/site-config", get(handlers::site_config::get_published))
+        // 站点素材读取：公开，且是全站唯一成功响应不是 JSON 包装的接口
+        .route("/site-assets/{*path}", get(handlers::site_assets::read_asset));
 
     // 后台接口：需管理员
     let admin = Router::new()
@@ -45,9 +47,28 @@ pub fn api_router(state: AppState) -> Router {
             middleware::auth::handle,
         ));
 
+    // 素材上传单独一层：提高 `Multipart` 的请求体上限。
+    //
+    // `Multipart` 默认只允许 2 MiB，素材接口要能传 5 MiB（契约 §3.6.1）。
+    // 真正的素材大小上限由 `SITE_ASSET_MAX_SIZE` 在流式落盘时判断 ——
+    // 这里只保证解析器不会先把请求掐掉。
+    let site_asset_upload = Router::new()
+        .route(
+            "/admin/site-assets",
+            post(handlers::site_assets::upload),
+        )
+        .layer(axum::extract::DefaultBodyLimit::max(
+            middleware::body_limit::MULTIPART_MAX_BODY_BYTES,
+        ))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::auth::handle,
+        ));
+
     Router::new()
         .merge(public)
         .merge(admin)
+        .merge(site_asset_upload)
         .with_state(state.clone())
         // 来源校验挂在整个 `/api` 路由上（契约 §4.1）：
         // 公开的写接口（setup/admin、auth/login）同样要校验，

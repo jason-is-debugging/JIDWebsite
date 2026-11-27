@@ -107,6 +107,11 @@ pub struct Session {
 /// 社交链接。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SocialLink {
+    /// 稳定唯一标识，格式 `sl_` + 16 位十六进制。服务端生成。
+    ///
+    /// 契约 §2.3：前端带的 id 若不符合格式就丢弃重新生成；不带 id 视为新条目。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     /// 显示名，1 ~ 32 字符。
     pub name: String,
     /// 类型，决定图标。
@@ -155,7 +160,7 @@ impl Default for HomeSettings {
 /// 站点配置内容。
 ///
 /// 数据库里是逐列存储的（契约 §2.3），模型层把它收拢成一块，方便整体读写。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct SiteConfigContent {
     pub site_name: String,
     pub logo_url: Option<String>,
@@ -173,24 +178,6 @@ pub struct SiteConfigContent {
     /// 首页聚合区块配置。
     #[serde(default)]
     pub home: HomeSettings,
-}
-
-impl Default for SiteConfigContent {
-    fn default() -> Self {
-        Self {
-            site_name: String::new(),
-            logo_url: None,
-            avatar_url: None,
-            slogan: None,
-            seo_description: None,
-            footer_copyright: None,
-            icp_number: None,
-            about_md: None,
-            email: None,
-            social_links: Vec::new(),
-            home: HomeSettings::default(),
-        }
-    }
 }
 
 /// 站点配置版本状态。

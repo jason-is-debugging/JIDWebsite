@@ -32,6 +32,8 @@ pub struct TestApp {
     pub router: Router,
     /// 本测试专用的数据库文件路径。
     pub db_path: PathBuf,
+    /// 本测试专用的存储根目录。
+    pub storage_dir: PathBuf,
 }
 
 /// 创建一个隔离的测试环境。
@@ -47,7 +49,14 @@ pub async fn create_test_app() -> TestApp {
     ));
     let _ = std::fs::remove_file(&db_path);
 
-    let config = test_config(&db_path);
+    let storage_dir = std::env::temp_dir().join(format!(
+        "jid-test-storage-{}-{}",
+        std::process::id(),
+        seq
+    ));
+    let _ = std::fs::remove_dir_all(&storage_dir);
+
+    let config = test_config(&db_path, &storage_dir);
     let pool = jid_backend::db::build_pool(&config.database)
         .await
         .expect("测试数据库应当能连上");
@@ -60,11 +69,15 @@ pub async fn create_test_app() -> TestApp {
     let state = AppState::new(pool, config.clone());
     let router = jid_backend::build_router(&config, state);
 
-    TestApp { router, db_path }
+    TestApp {
+        router,
+        db_path,
+        storage_dir,
+    }
 }
 
 /// 构造测试用的配置。
-fn test_config(db_path: &Path) -> Config {
+fn test_config(db_path: &Path, storage_dir: &Path) -> Config {
     // 测试不依赖外部环境变量：先把两个必填项填上，再覆盖成测试专用值。
     std::env::set_var("DATABASE_URL", "sqlite::memory:");
     std::env::set_var("APP_ORIGIN", TEST_ORIGIN);
@@ -74,6 +87,7 @@ fn test_config(db_path: &Path) -> Config {
     // 覆盖成测试专用值：每个测试一个独立库文件。
     config.database.url = format!("sqlite://{}?mode=rwc", db_path.display());
     config.allowed_origins = vec![TEST_ORIGIN.to_string()];
+    config.storage_dir = storage_dir.to_path_buf();
     config
 }
 
@@ -453,6 +467,101 @@ async fn send(app: &TestApp, request: Request<Body>) -> TestResponse {
     }
 }
 
+/// 发一个 multipart 上传请求。
+///
+/// 字段名固定为 `file`。`filename` 可以是任意值 —— 服务端会丢弃它。
+pub async fn post_multipart(
+    app: &TestApp,
+    path: &str,
+    token: Option<&str>,
+    filename: &str,
+    content: &[u8],
+    content_type: &str,
+) -> TestResponse {
+    let boundary = "----jidtestboundary1234";
+
+    let mut body: Vec<u8> = Vec::new();
+    body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+    body.extend_from_slice(
+        format!(
+            "Content-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(format!("Content-Type: {content_type}\r\n\r\n").as_bytes());
+    body.extend_from_slice(content);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+
+    let mut builder = Request::builder()
+        .method("POST")
+        .uri(path)
+        .header("host", "localhost")
+        .header("origin", TEST_ORIGIN)
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        );
+
+    if let Some(t) = token {
+        builder = builder.header("authorization", format!("Bearer {t}"));
+    }
+
+    let request = builder
+        .body(Body::from(body))
+        .expect("请求应当能构造");
+
+    send(app, request).await
+}
+
+/// 发一个 GET 请求并返回原始字节（用于读二进制响应）。
+pub async fn get_bytes(app: &TestApp, path: &str) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+    let request = Request::builder()
+        .method("GET")
+        .uri(path)
+        .header("host", "localhost")
+        .body(Body::empty())
+        .expect("请求应当能构造");
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(request)
+        .await
+        .expect("请求应当能发出");
+
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("响应体应当能读取")
+        .to_bytes()
+        .to_vec();
+
+    (status, headers, bytes)
+}
+
+/// 一个最小合法 PNG 的字节内容（1×1 像素）。
+pub fn tiny_png() -> Vec<u8> {
+    // PNG 魔数 + IHDR + IDAT + IEND。
+    let mut out: Vec<u8> = vec![
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, // 魔数
+    ];
+    // IHDR 块：长度 13 + "IHDR" + 数据 + CRC
+    out.extend_from_slice(&[0x00, 0x00, 0x00, 0x0D]);
+    out.extend_from_slice(b"IHDR");
+    out.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]); // 宽 1
+    out.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]); // 高 1
+    out.extend_from_slice(&[0x08, 0x06, 0x00, 0x00, 0x00]); // 位深/颜色类型等
+    out.extend_from_slice(&[0x1F, 0x15, 0xC4, 0x89]); // CRC（不校验，仅占位）
+    // IEND
+    out.extend_from_slice(&[0x00, 0x00, 0x00, 0x00]);
+    out.extend_from_slice(b"IEND");
+    out.extend_from_slice(&[0xAE, 0x42, 0x60, 0x82]);
+    out
+}
+
 /// 初始化管理员并返回 token。
 ///
 /// 供需要登录态的测试用。
@@ -497,11 +606,18 @@ pub async fn setup_admin_with_username(app: &TestApp, username: &str) -> String 
         .to_string()
 }
 
+/// 构造只含数据库连接串的配置。用于测试里直接查库。
+fn db_only_config(db_path: &Path) -> Config {
+    let mut config = test_config(db_path, &std::env::temp_dir());
+    config.database.url = format!("sqlite://{}?mode=rwc", db_path.display());
+    config
+}
+
 /// 查数据库里的管理员账号数。
 ///
 /// 用于验证"初始化只能做一次"—— 不看接口返回，直接看库里到底有几行。
 pub async fn count_admin_accounts(app: &TestApp) -> i64 {
-    let pool = jid_backend::db::build_pool(&test_config(&app.db_path).database)
+    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
         .await
         .expect("测试数据库应当能连上");
 
@@ -514,7 +630,7 @@ pub async fn count_admin_accounts(app: &TestApp) -> i64 {
 
 /// 查数据库里的会话行数。
 pub async fn count_sessions(app: &TestApp) -> i64 {
-    let pool = jid_backend::db::build_pool(&test_config(&app.db_path).database)
+    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
         .await
         .expect("测试数据库应当能连上");
 
@@ -527,7 +643,7 @@ pub async fn count_sessions(app: &TestApp) -> i64 {
 
 /// 查数据库里的管理员用户名列表（按 id 升序）。
 pub async fn list_admin_usernames(app: &TestApp) -> Vec<String> {
-    let pool = jid_backend::db::build_pool(&test_config(&app.db_path).database)
+    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
         .await
         .expect("测试数据库应当能连上");
 
@@ -542,7 +658,7 @@ pub async fn list_admin_usernames(app: &TestApp) -> Vec<String> {
 
 /// 查数据库里已发布站点配置的条数。
 pub async fn count_published_configs(app: &TestApp) -> i64 {
-    let pool = jid_backend::db::build_pool(&test_config(&app.db_path).database)
+    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
         .await
         .expect("测试数据库应当能连上");
 
@@ -555,7 +671,7 @@ pub async fn count_published_configs(app: &TestApp) -> i64 {
 
 /// 查数据库里草稿站点配置的条数。
 pub async fn count_draft_configs(app: &TestApp) -> i64 {
-    let pool = jid_backend::db::build_pool(&test_config(&app.db_path).database)
+    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
         .await
         .expect("测试数据库应当能连上");
 
@@ -568,7 +684,7 @@ pub async fn count_draft_configs(app: &TestApp) -> i64 {
 
 /// 查数据库里登录失败记录的条数。
 pub async fn count_login_attempts(app: &TestApp) -> i64 {
-    let pool = jid_backend::db::build_pool(&test_config(&app.db_path).database)
+    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
         .await
         .expect("测试数据库应当能连上");
 

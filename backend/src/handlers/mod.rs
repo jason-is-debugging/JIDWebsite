@@ -6,4 +6,5 @@
 pub mod auth;
 pub mod health;
 pub mod setup;
+pub mod site_assets;
 pub mod site_config;

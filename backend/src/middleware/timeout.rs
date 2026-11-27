@@ -48,7 +48,7 @@ mod tests {
     fn health_check_uses_shorter_timeout() {
         assert_eq!(HEALTH_TIMEOUT_SECS, 2);
         // 健康检查卡住就等于服务不可用，所以它必须比普通接口更短。
-        assert!(HEALTH_TIMEOUT_SECS < DEFAULT_TIMEOUT_SECS);
+        const { assert!(HEALTH_TIMEOUT_SECS < DEFAULT_TIMEOUT_SECS) };
     }
 
     #[test]

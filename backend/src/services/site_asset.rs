@@ -78,6 +78,15 @@ pub struct StoredAsset {
     pub height: Option<u32>,
 }
 
+impl StoredAsset {
+    /// MIME 对应的文件扩展名。
+    pub fn mime_to_extension(&self) -> &'static str {
+        ImageType::from_mime(&self.mime)
+            .map(|t| t.extension)
+            .unwrap_or("bin")
+    }
+}
+
 /// 嗅探图片类型。
 ///
 /// 只看文件头魔数 —— 客户端传的 `Content-Type` 和文件扩展名都不可信。
@@ -229,11 +238,10 @@ pub fn resolve_within_root(root: &Path, segments: &[String]) -> Result<PathBuf, 
     }
 
     // 前缀校验：最终路径必须仍在根内。
-    let root_prefix = root.with_extension("");
     let root_str = root.to_string_lossy();
     let path_str = path.to_string_lossy();
 
-    if !path_str.starts_with(&root_str) {
+    if !path_str.starts_with(root_str.as_ref()) {
         return Err(not_found());
     }
 

@@ -459,3 +459,136 @@ async fn guest_can_read_published_config() {
     let resp = get(&app, "/api/site-config").await;
     assert_eq!(resp.status, axum::http::StatusCode::OK);
 }
+
+/// 保存草稿时，服务端给没有 id 的社交链接分配 `sl_` 前缀 id。
+///
+/// 契约 §2.3 要求前端拿到稳定 id 才能做局部更新。
+#[tokio::test]
+async fn save_draft_assigns_social_link_ids() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    put_with_token(&app, "/api/admin/site-config", &token, &config_body("JID")).await;
+
+    let draft = get_with_token(&app, "/api/admin/site-config", &token).await;
+    let links = draft.expect_ok()["social_links"].as_array().unwrap().clone();
+
+    assert_eq!(links.len(), 2);
+    for link in links {
+        let id = link["id"].as_str().expect("链接应当带 id");
+        assert!(id.starts_with("sl_"), "id 应当以 sl_ 开头：{id}");
+        assert_eq!(id.len(), 19, "id 应当是 sl_ + 16 位十六进制");
+        assert!(
+            id[3..].chars().all(|c| c.is_ascii_hexdigit()),
+            "id 后缀应当是十六进制：{id}"
+        );
+    }
+}
+
+/// 二次保存时回传已有 id —— id 保持不变。
+///
+/// 契约 §2.3：客户端**必须回传已有的 id**，否则编辑会被当成
+/// "删掉全部旧条目 + 新增全部条目"。
+#[tokio::test]
+async fn resaving_draft_keeps_existing_social_link_ids() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    put_with_token(&app, "/api/admin/site-config", &token, &config_body("JID")).await;
+
+    let first = get_with_token(&app, "/api/admin/site-config", &token).await;
+    let first_id = first.expect_ok()["social_links"][0]["id"]
+        .as_str()
+        .expect("应当有 id")
+        .to_string();
+
+    // 前端把读回来的 id 原样回传
+    let mut body = config_body("JID");
+    body["social_links"][0]["id"] = serde_json::Value::String(first_id.clone());
+
+    put_with_token(&app, "/api/admin/site-config", &token, &body).await;
+
+    let second = get_with_token(&app, "/api/admin/site-config", &token).await;
+    let second_id = second.expect_ok()["social_links"][0]["id"]
+        .as_str()
+        .expect("应当有 id")
+        .to_string();
+
+    assert_eq!(first_id, second_id, "回传 id 后不该换 id");
+}
+
+/// 不回传 id 时全部当作新条目 —— id 全部重新生成。
+///
+/// 这是契约 §2.3 明确定义的行为，不是 bug。
+#[tokio::test]
+async fn resaving_without_ids_regenerates_them() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    put_with_token(&app, "/api/admin/site-config", &token, &config_body("JID")).await;
+
+    let first = get_with_token(&app, "/api/admin/site-config", &token).await;
+    let first_id = first.expect_ok()["social_links"][0]["id"]
+        .as_str()
+        .expect("应当有 id")
+        .to_string();
+
+    // 不带 id 再存一次 —— config_body 本身就不含 id
+    put_with_token(&app, "/api/admin/site-config", &token, &config_body("JID")).await;
+
+    let second = get_with_token(&app, "/api/admin/site-config", &token).await;
+    let second_id = second.expect_ok()["social_links"][0]["id"]
+        .as_str()
+        .expect("应当有 id")
+        .to_string();
+
+    assert_ne!(first_id, second_id, "不回传 id 视作全新条目");
+}
+
+/// 前端自己编的 id 会被丢弃，服务端重新分配。
+#[tokio::test]
+async fn client_supplied_social_link_id_is_replaced() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    put_with_token(
+        &app,
+        "/api/admin/site-config",
+        &token,
+        &json!({
+            "site_name": "JID",
+            "social_links": [
+                {
+                    "id": "client-made-id",
+                    "name": "GitHub",
+                    "kind": "github",
+                    "url": "https://github.com/j",
+                    "enabled": true
+                }
+            ]
+        }),
+    )
+    .await;
+
+    let draft = get_with_token(&app, "/api/admin/site-config", &token).await;
+    let id = draft.expect_ok()["social_links"][0]["id"].as_str().expect("应当有 id");
+
+    assert_ne!(id, "client-made-id");
+    assert!(id.starts_with("sl_"));
+}
+
+/// 已发布版本的链接同样带 id。
+#[tokio::test]
+async fn published_social_links_carry_ids() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    put_with_token(&app, "/api/admin/site-config", &token, &config_body("JID")).await;
+    post_with_token(&app, "/api/admin/site-config/publish", &token).await;
+
+    let public = get(&app, "/api/site-config").await;
+    let links = public.expect_ok()["social_links"].as_array().unwrap().clone();
+
+    assert_eq!(links.len(), 1);
+    assert!(links[0]["id"].as_str().expect("应当有 id").starts_with("sl_"));
+}
