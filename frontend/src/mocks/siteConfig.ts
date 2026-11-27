@@ -1,0 +1,85 @@
+import type { PublicSiteConfig, DraftSiteConfig } from '@/types/siteConfig'
+
+/**
+ * 开发期 mock 的站点配置
+ * 仅在 VITE_USE_MOCK 开启时使用，生产构建不会引入这些数据
+ */
+export const mockPublicConfig: PublicSiteConfig = {
+  version: 1,
+  status: 'published',
+  published_at: '2026-11-27T04:20:00Z',
+  updated_at: '2026-11-27T04:20:00Z',
+  site_name: "JID's Space",
+  logo_url: null,
+  avatar_url: null,
+  slogan: '记录代码、文件与生活',
+  seo_description: 'JID 的个人站点：技术博客、文件分享与个人主页。',
+  footer_copyright: null,
+  icp_number: null,
+  about_md: [
+    '# 关于我',
+    '',
+    '你好，我是 **JID**，一名独立开发者。这里放技术笔记、生活记录和文件。',
+    '',
+    '## 技术栈',
+    '',
+    '- 后端：Rust + Axum + Tokio',
+    '- 前端：Vue 3 + TypeScript + Element Plus',
+    '- 数据库：外部独立安装，以服务形式运行',
+    '',
+    '## 常用语言',
+    '',
+    '```rust',
+    'fn main() {',
+    '    println!("hello, jid");',
+    '}',
+    '```',
+    '',
+    '> 代码块横向滚动不撑破布局。',
+    '',
+    '| 项目 | 说明 |',
+    '| --- | --- |',
+    '| 博客 | 长文、图文、技术文章 |',
+    '| 网盘 | 树形文件管理，公开 / 私有权限 |',
+    '| 主页 | 个人品牌与最新内容聚合 |',
+    '',
+    '```mermaid',
+    'graph LR',
+    '  A[博客] --> B[网盘]',
+    '  B --> C[主页]',
+    '```',
+  ].join('\n'),
+  email: 'jid@example.com',
+  social_links: [
+    {
+      name: 'GitHub',
+      kind: 'github',
+      url: 'https://github.com/jason',
+      icon: 'mdi:github',
+      enabled: true,
+      sort_order: 1,
+    },
+    {
+      name: '邮箱',
+      kind: 'email',
+      url: 'mailto:jid@example.com',
+      icon: 'mdi:email',
+      enabled: true,
+      sort_order: 2,
+    },
+  ],
+  home: {
+    show_blog: true,
+    show_drive: true,
+    blog_count: 5,
+    drive_count: 5,
+  },
+}
+
+export const mockDraftConfig: DraftSiteConfig = {
+  ...mockPublicConfig,
+  status: 'draft',
+  source: 'published',
+  published_at: null,
+  has_unpublished_changes: false,
+}

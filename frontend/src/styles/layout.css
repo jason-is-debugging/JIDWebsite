@@ -1,0 +1,51 @@
+/*
+ * 布局骨架 —— 前台容器、后台容器与作用域样式
+ *
+ * 只放全局都要用的骨架类，组件私有样式一律写在组件的 <style scoped> 里
+ */
+
+/* 前台内容容器 */
+.front-container {
+  width: 100%;
+  max-width: var(--layout-content-max);
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+}
+
+/* 前台页面作用域：统一字体与底色 */
+.front-scope {
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+  background-color: var(--color-bg-base);
+  min-height: 100%;
+}
+
+/* 后台页面作用域 */
+.admin-scope {
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+}
+
+/*
+ * 锚点跳转偏移
+ * 顶栏是 sticky 的，锚点定位的元素要留出顶栏高度，
+ * 否则标题会被顶栏盖住
+ */
+:target {
+  scroll-margin-top: 96px;
+}
+
+[id] {
+  scroll-margin-top: 96px;
+}
+
+/* 前台主内容区 */
+.front-main {
+  min-height: calc(100vh - var(--layout-header-height) - 120px);
+}
+
+@media (max-width: 767px) {
+  .front-container {
+    padding: 0 var(--space-4);
+  }
+}

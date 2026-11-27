@@ -1,0 +1,94 @@
+/*
+ * 设计令牌 —— 全站唯一的颜色 / 间距 / 字号 / 圆角 / 阴影来源
+ *
+ * 组件里一律用 var(--xxx)，不写死具体值。
+ * 改这里 = 改全站视觉，不需要动组件代码。
+ */
+
+:root {
+  /* ---------- 主色（靛蓝） ---------- */
+  --color-primary: #4f46e5;
+  --color-primary-hover: #4338ca;
+  --color-primary-light-3: #a5b4fc;
+  --color-primary-light-5: #c7d2fe;
+  --color-primary-light-7: #e0e7ff;
+  --color-primary-light-8: #eef2ff;
+  --color-primary-light-9: #f5f7ff;
+
+  /* ---------- 辅助色 ---------- */
+  --color-success: #16a34a;
+  --color-success-light-9: #f0fdf4;
+  --color-warning: #d97706;
+  --color-warning-light-9: #fffbeb;
+  --color-danger: #dc2626;
+  --color-danger-light-9: #fef2f2;
+  --color-info: #0891b2;
+
+  /* ---------- 文本 ---------- */
+  --color-text-primary: #1f2937;
+  --color-text-regular: #374151;
+  --color-text-secondary: #6b7280;
+  --color-text-placeholder: #9ca3af;
+  --color-text-inverse: #ffffff;
+
+  /* ---------- 背景 ---------- */
+  --color-bg-base: #f8fafc;
+  --color-bg-surface: #ffffff;
+  --color-bg-subtle: #f1f5f9;
+  --color-bg-muted: #e2e8f0;
+
+  /* ---------- 边框 ---------- */
+  --color-border-lighter: #f1f5f9;
+  --color-border-light: #e2e8f0;
+  --color-border: #cbd5e1;
+
+  /* ---------- 间距（4px 基数） ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* ---------- 字号 ---------- */
+  --font-size-micro: 12px;
+  --font-size-caption: 13px;
+  --font-size-body: 14px;
+  --font-size-body-lg: 16px;
+  --font-size-h1: 28px;
+  --font-size-h2: 24px;
+  --font-size-h3: 20px;
+  --font-size-display: 36px;
+
+  /* ---------- 字体 ---------- */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --font-mono:
+    'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace;
+
+  /* ---------- 圆角 ---------- */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+
+  /* ---------- 阴影 ---------- */
+  --shadow-1: 0 1px 2px rgb(15 23 42 / 6%);
+  --shadow-2: 0 2px 8px rgb(15 23 42 / 8%);
+  --shadow-3: 0 4px 16px rgb(15 23 42 / 10%);
+
+  /* ---------- 动效 ---------- */
+  --duration-fast: 150ms;
+  --duration-base: 250ms;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ---------- 布局 ---------- */
+  --layout-content-max: 1200px;
+  --layout-header-height: 64px;
+  --layout-admin-header-height: 56px;
+  --layout-sidebar-width: 220px;
+  --layout-sidebar-collapsed-width: 64px;
+}

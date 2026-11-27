@@ -1,0 +1,235 @@
+/*
+ * Markdown 正文样式 —— 全站共用
+ *
+ * 博客详情、网盘 MD 预览、关于页、后台编辑预览四处走同一个组件，
+ * 因此样式也放全局一份，不在组件里重复写
+ */
+
+.markdown-body {
+  font-size: var(--font-size-body-lg);
+  line-height: 1.75;
+  color: var(--color-text-regular);
+  word-wrap: break-word;
+}
+
+.markdown-body > * + * {
+  margin-top: var(--space-4);
+}
+
+/* ---------- 标题 ---------- */
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4 {
+  margin-top: var(--space-6);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-text-primary);
+  /* 锚点跳转时不被吸顶导航遮住 */
+  scroll-margin-top: 96px;
+}
+
+.markdown-body h1 {
+  font-size: var(--font-size-h1);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border-lighter);
+}
+
+.markdown-body h2 {
+  font-size: var(--font-size-h2);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border-lighter);
+}
+
+.markdown-body h3 {
+  font-size: var(--font-size-h3);
+}
+
+.markdown-body h4 {
+  font-size: var(--font-size-body-lg);
+}
+
+/* ---------- 段落与文本 ---------- */
+.markdown-body p {
+  margin-top: var(--space-4);
+}
+
+.markdown-body strong {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.markdown-body a {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.markdown-body a:hover {
+  color: var(--color-primary-hover);
+}
+
+/* ---------- 列表 ---------- */
+.markdown-body ul,
+.markdown-body ol {
+  margin-top: var(--space-4);
+  padding-left: var(--space-6);
+}
+
+.markdown-body ul {
+  list-style: disc;
+}
+
+.markdown-body ol {
+  list-style: decimal;
+}
+
+.markdown-body li + li {
+  margin-top: var(--space-1);
+}
+
+.markdown-body li > ul,
+.markdown-body li > ol {
+  margin-top: var(--space-1);
+}
+
+/* ---------- 引用 ---------- */
+.markdown-body blockquote {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-primary-light-5);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background-color: var(--color-primary-light-9);
+  color: var(--color-text-regular);
+}
+
+.markdown-body blockquote > * + * {
+  margin-top: var(--space-2);
+}
+
+/* ---------- 分隔线 ---------- */
+.markdown-body hr {
+  height: 1px;
+  margin: var(--space-6) 0;
+  border: none;
+  background-color: var(--color-border-light);
+}
+
+/* ---------- 代码 ---------- */
+.markdown-body code {
+  padding: 0.15em 0.4em;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  color: var(--color-text-primary);
+}
+
+.markdown-body pre {
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-surface);
+  overflow-x: auto;
+  /* 长代码横向滚动，不撑破布局 */
+}
+
+.markdown-body pre code {
+  padding: 0;
+  background: transparent;
+  font-size: var(--font-size-caption);
+  line-height: 1.7;
+  white-space: pre;
+}
+
+/* ---------- 表格 ---------- */
+.markdown-body .markdown-table-wrapper {
+  margin-top: var(--space-4);
+  overflow-x: auto;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+}
+
+.markdown-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-body);
+}
+
+.markdown-body th,
+.markdown-body td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border-lighter);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.markdown-body th {
+  background-color: var(--color-bg-subtle);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.markdown-body tr:last-child td {
+  border-bottom: none;
+}
+
+/* ---------- 图片 ---------- */
+.markdown-body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+}
+
+/* ---------- 媒体 ---------- */
+.markdown-body video,
+.markdown-body audio {
+  max-width: 100%;
+  border-radius: var(--radius-md);
+}
+
+/* ---------- 代码高亮（highlight.js 的 class 名） ---------- */
+.markdown-body .hljs-comment,
+.markdown-body .hljs-quote {
+  color: var(--color-text-placeholder);
+  font-style: italic;
+}
+
+.markdown-body .hljs-keyword,
+.markdown-body .hljs-selector-tag,
+.markdown-body .hljs-literal,
+.markdown-body .hljs-type {
+  color: #a21caf;
+}
+
+.markdown-body .hljs-string,
+.markdown-body .hljs-attr,
+.markdown-body .hljs-template-tag {
+  color: #15803d;
+}
+
+.markdown-body .hljs-number,
+.markdown-body .hljs-symbol,
+.markdown-body .hljs-bullet {
+  color: #b45309;
+}
+
+.markdown-body .hljs-title,
+.markdown-body .hljs-section,
+.markdown-body .hljs-function {
+  color: #1d4ed8;
+}
+
+.markdown-body .hljs-built_in,
+.markdown-body .hljs-class .hljs-title {
+  color: #0e7490;
+}
+
+.markdown-body .hljs-deletion {
+  background-color: var(--color-danger-light-9);
+}
+
+.markdown-body .hljs-addition {
+  background-color: var(--color-success-light-9);
+}

@@ -1,0 +1,58 @@
+/*
+ * Element Plus 主题适配
+ *
+ * 把 Element Plus 的默认色换成项目令牌里的主色，
+ * 避免出现「Element 蓝」和「项目靛蓝」两套颜色
+ */
+
+:root {
+  --el-color-primary: var(--color-primary);
+  --el-color-primary-light-3: var(--color-primary-light-3);
+  --el-color-primary-light-5: var(--color-primary-light-5);
+  --el-color-primary-light-7: var(--color-primary-light-7);
+  --el-color-primary-light-8: var(--color-primary-light-8);
+  --el-color-primary-light-9: var(--color-primary-light-9);
+  --el-color-success: var(--color-success);
+  --el-color-warning: var(--color-warning);
+  --el-color-danger: var(--color-danger);
+  --el-color-error: var(--color-danger);
+  --el-color-info: var(--color-text-secondary);
+
+  --el-text-color-primary: var(--color-text-primary);
+  --el-text-color-regular: var(--color-text-regular);
+  --el-text-color-secondary: var(--color-text-secondary);
+  --el-text-color-placeholder: var(--color-text-placeholder);
+
+  --el-border-color-lighter: var(--color-border-lighter);
+  --el-border-color-light: var(--color-border-light);
+  --el-border-color: var(--color-border);
+
+  --el-bg-color: var(--color-bg-surface);
+  --el-bg-color-page: var(--color-bg-base);
+  --el-fill-color-light: var(--color-bg-subtle);
+
+  --el-border-radius-base: var(--radius-md);
+  --el-font-size-base: var(--font-size-body);
+  --el-font-family: var(--font-sans);
+}
+
+/* 移动端：Element Plus 弹出层跟随视口宽度，避免超出屏幕 */
+@media (max-width: 767px) {
+  .el-message-box {
+    width: calc(100vw - var(--space-6));
+    max-width: 420px;
+  }
+
+  .el-message-box__btns {
+    flex-direction: column-reverse;
+  }
+
+  .el-message-box__btns .el-button {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .el-message-box__btns .el-button + .el-button {
+    margin-top: var(--space-2);
+  }
+}
