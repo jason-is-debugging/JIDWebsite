@@ -942,6 +942,7 @@ dependencies = [
  "futures",
  "http-body-util",
  "hyper",
+ "libsqlite3-sys",
  "password-hash",
  "rand",
  "serde",
@@ -1649,7 +1650,6 @@ dependencies = [
  "tokio-stream",
  "tracing",
  "url",
- "uuid",
 ]
 
 [[package]]
@@ -1730,7 +1730,6 @@ dependencies = [
  "stringprep",
  "thiserror",
  "tracing",
- "uuid",
  "whoami",
 ]
 
@@ -1769,7 +1768,6 @@ dependencies = [
  "stringprep",
  "thiserror",
  "tracing",
- "uuid",
  "whoami",
 ]
 
@@ -1796,7 +1794,6 @@ dependencies = [
  "thiserror",
  "tracing",
  "url",
- "uuid",
 ]
 
 [[package]]

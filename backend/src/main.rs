@@ -26,8 +26,7 @@ async fn run() -> Result<(), AppError> {
     let pool = jid_backend::db::build_pool(&config.database).await?;
     jid_backend::db::log_database_info(&pool).await;
 
-    let dialect = jid_backend::db::detect_dialect(&config.database.url)?;
-    jid_backend::db::migrate::run_migrations(&pool, dialect).await?;
+    jid_backend::db::migrate::run_migrations(&pool).await?;
 
     jid_backend::serve(config).await
 }

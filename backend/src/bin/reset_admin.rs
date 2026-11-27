@@ -104,11 +104,7 @@ fn run() -> Result<(), Failure> {
 
     runtime.block_on(async {
         let pool = jid_backend::db::build_pool(&config.database).await?;
-        jid_backend::db::migrate::run_migrations(
-            &pool,
-            jid_backend::db::detect_dialect(&config.database.url)?,
-        )
-        .await?;
+        jid_backend::db::migrate::run_migrations(&pool).await?;
 
         let target = find_target_account(&pool, args.username.as_deref()).await?;
         let session_count = count_sessions(&pool, target.id).await?;
@@ -223,7 +219,7 @@ fn validate_password_strength(password: &str) -> Result<(), Failure> {
 /// - 1 行 → 用它。
 /// - \>1 行 → 要求显式传 `--username`。
 async fn find_target_account(
-    pool: &sqlx::AnyPool,
+    pool: &sqlx::SqlitePool,
     username: Option<&str>,
 ) -> Result<AccountRow, Failure> {
     let all = list_accounts(pool).await?;
@@ -257,7 +253,7 @@ struct AccountRow {
 }
 
 /// 列出全部管理员账号。
-async fn list_accounts(pool: &sqlx::AnyPool) -> Result<Vec<AccountRow>, Failure> {
+async fn list_accounts(pool: &sqlx::SqlitePool) -> Result<Vec<AccountRow>, Failure> {
     use sqlx::Row;
 
     let rows = sqlx::query("SELECT id, username FROM admin_account ORDER BY id")
@@ -274,7 +270,7 @@ async fn list_accounts(pool: &sqlx::AnyPool) -> Result<Vec<AccountRow>, Failure>
 }
 
 /// 数一下该账号有多少个会话。
-async fn count_sessions(pool: &sqlx::AnyPool, admin_id: i64) -> Result<u64, Failure> {
+async fn count_sessions(pool: &sqlx::SqlitePool, admin_id: i64) -> Result<u64, Failure> {
     use sqlx::Row;
 
     let row = sqlx::query("SELECT COUNT(*) AS cnt FROM admin_session WHERE admin_id = ?")
@@ -287,7 +283,7 @@ async fn count_sessions(pool: &sqlx::AnyPool, admin_id: i64) -> Result<u64, Fail
 
 /// 执行重置：改哈希 + 删会话 + 清失败记录，在一个事务里。
 async fn reset_password(
-    pool: &sqlx::AnyPool,
+    pool: &sqlx::SqlitePool,
     admin_id: i64,
     username: &str,
     hash: &str,

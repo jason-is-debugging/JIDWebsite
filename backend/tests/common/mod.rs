@@ -2,8 +2,8 @@
 //!
 //! 每个测试用**独立的数据库文件**，测试之间没有顺序依赖。
 //!
-//! 数据库用 SQLite：本地不依赖外部数据库服务就能跑。
-//! 生产环境用外部安装的数据库服务（契约 §五）。
+//! 数据库用 SQLite：进程内库，不需要额外装数据库服务。
+//! 部署到服务器时用绝对路径的 `DATABASE_URL`（如 `sqlite:///opt/jid/jid.db`）。
 
 #![allow(dead_code)]
 
@@ -61,11 +61,9 @@ pub async fn create_test_app() -> TestApp {
         .await
         .expect("测试数据库应当能连上");
 
-    let dialect = jid_backend::db::detect_dialect(&config.database.url).expect("方言应当可识别");
-    jid_backend::db::migrate::run_migrations(&pool, dialect)
+    jid_backend::db::migrate::run_migrations(&pool)
         .await
         .expect("迁移应当成功");
-
     let state = AppState::new(pool, config.clone());
     let router = jid_backend::build_router(&config, state);
 
@@ -639,6 +637,21 @@ pub async fn count_sessions(app: &TestApp) -> i64 {
         .await
         .expect("查询应当成功")
         .get::<i64, _>("c")
+}
+
+/// 在测试库里跑一条查询，把第一行取出来。
+///
+/// 用于验证"库里存的东西"与"接口返回的东西"是否一致 ——
+/// 布尔列存成 INTEGER 而接口漏出 1/0 这类问题，只有直接查库才看得见。
+pub async fn query_one(app: &TestApp, sql: &str) -> sqlx::sqlite::SqliteRow {
+    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
+        .await
+        .expect("测试数据库应当能连上");
+
+    sqlx::query(sql)
+        .fetch_one(&pool)
+        .await
+        .expect("查询应当成功")
 }
 
 /// 查数据库里的管理员用户名列表（按 id 升序）。

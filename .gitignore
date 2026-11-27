@@ -38,3 +38,5 @@
 
 # 临时测试产物
 /backend/tmp_test/
+
+/tmp/

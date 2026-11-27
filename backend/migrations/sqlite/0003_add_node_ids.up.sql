@@ -6,7 +6,6 @@
 -- **注意**：契约 §1.9 收紧的 `slogan ≤ 60` / `seo_description ≤ 160`
 -- 不在这里改 —— SQLite 不校验 VARCHAR 列宽，
 -- 长度由应用层校验兜底（`config_service::validate_content`）。
--- PostgreSQL 版才需要改列类型。
 
 ALTER TABLE site_config ADD COLUMN logo_node_id INTEGER NULL;
 ALTER TABLE site_config ADD COLUMN avatar_node_id INTEGER NULL;

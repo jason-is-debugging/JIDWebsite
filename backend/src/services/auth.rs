@@ -9,7 +9,7 @@
 //! - 登出删除会话行，旧 token 立即失效。
 
 use chrono::{DateTime, Duration, Utc};
-use sqlx::AnyPool;
+use sqlx::SqlitePool;
 
 use crate::config::Config;
 use crate::error::{AppError, ErrorCode};
@@ -36,12 +36,12 @@ pub struct LockoutInfo {
 /// 认证相关业务。
 #[derive(Clone)]
 pub struct AuthService {
-    pool: AnyPool,
+    pool: SqlitePool,
     config: Config,
 }
 
 impl AuthService {
-    pub fn new(pool: AnyPool, config: Config) -> Self {
+    pub fn new(pool: SqlitePool, config: Config) -> Self {
         Self { pool, config }
     }
 

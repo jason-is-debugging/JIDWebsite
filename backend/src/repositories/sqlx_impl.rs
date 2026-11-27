@@ -1,13 +1,18 @@
 //! SQLx 数据访问实现。
 //!
-//! 数据库产品待定（契约 §六 B-01），这里只用通用 SQL：
-//! `BIGINT` 自增主键、`VARCHAR`、`TEXT`、`BOOLEAN`、`TIMESTAMP`、显式 `CHECK`。
+//! **只用 SQLite**（契约 §六 B-01）。SQLite 有两处与通用 SQL 不同，
+//! 这里统一收口：
+//!
+//! - **时间**：没有原生时间类型，用 TEXT 存 ISO 8601 UTC 字符串
+//!   （`db::time`），字典序即时间序。
+//! - **布尔**：没有原生布尔类型，用 INTEGER 0/1 存。
+//!   读出来**必须转成 `bool`**，不能让 `1`/`0` 漏到 JSON 响应里。
 //!
 //! 查询全部参数化，不拼接 SQL 字符串。
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use sqlx::any::AnyRow;
+use sqlx::sqlite::SqliteRow;
 use sqlx::Row;
 
 use crate::error::{AppError, AppResult, ErrorCode};
@@ -17,35 +22,35 @@ use crate::models::{
 use crate::repositories::{AdminRepository, SessionRepository, SiteConfigRepository};
 
 /// 从任意一行取字符串字段。
-fn row_string(row: &AnyRow, col: &str) -> AppResult<String> {
+fn row_string(row: &SqliteRow, col: &str) -> AppResult<String> {
     row.try_get::<String, _>(col)
         .map_err(|e| AppError::Internal(format!("读取列 {col} 失败：{e}")))
 }
 
 /// 从任意一行取可选字符串字段。
-fn row_opt_string(row: &AnyRow, col: &str) -> AppResult<Option<String>> {
+fn row_opt_string(row: &SqliteRow, col: &str) -> AppResult<Option<String>> {
     row.try_get::<Option<String>, _>(col)
         .map_err(|e| AppError::Internal(format!("读取列 {col} 失败：{e}")))
 }
 
 /// 从任意一行取整数字段。
-fn row_i64(row: &AnyRow, col: &str) -> AppResult<i64> {
+fn row_i64(row: &SqliteRow, col: &str) -> AppResult<i64> {
     row.try_get::<i64, _>(col)
         .map_err(|e| AppError::Internal(format!("读取列 {col} 失败：{e}")))
 }
 
 /// 从任意一行取可选整数字段。
-fn row_opt_i64(row: &AnyRow, col: &str) -> AppResult<Option<i64>> {
+fn row_opt_i64(row: &SqliteRow, col: &str) -> AppResult<Option<i64>> {
     row.try_get::<Option<i64>, _>(col)
         .map_err(|e| AppError::Internal(format!("读取列 {col} 失败：{e}")))
 }
 
 /// 从任意一行取布尔字段。
 ///
-/// 各产品的布尔表示不同：PostgreSQL 是原生 `BOOLEAN`，SQLite 是 `INTEGER` 0/1。
-/// `Any` 驱动解不出 SQLite 的 `Bool` 类型，所以这里按整数读，再转成布尔。
-/// 数据库列本身仍是布尔语义（契约 §2.0），差异只存在于存取细节。
-fn row_opt_bool(row: &AnyRow, col: &str) -> AppResult<Option<bool>> {
+/// SQLite 没有原生布尔类型，列里存的是 INTEGER 0/1。
+/// 驱动支持直接解出 `bool`，但为了兼容"列被手工写成了别的整数值"的情况，
+/// 这里按整数读、再自己转 —— 读出来的永远是 `true`/`false`，不会是 `1`/`0`。
+fn row_opt_bool(row: &SqliteRow, col: &str) -> AppResult<Option<bool>> {
     if let Some(v) = row_opt_i64(row, col)? {
         return Ok(Some(v != 0));
     }
@@ -58,13 +63,13 @@ fn row_opt_bool(row: &AnyRow, col: &str) -> AppResult<Option<bool>> {
 /// 从任意一行取时间字段。
 ///
 /// 时间列以 RFC 3339 字符串存储（见 `db::time`），这里解析回强类型。
-fn row_timestamp(row: &AnyRow, col: &str) -> AppResult<DateTime<Utc>> {
+fn row_timestamp(row: &SqliteRow, col: &str) -> AppResult<DateTime<Utc>> {
     let raw = row_string(row, col)?;
     crate::db::time::parse_timestamp(&raw)
 }
 
 /// 从任意一行取可选时间字段。
-fn row_opt_timestamp(row: &AnyRow, col: &str) -> AppResult<Option<DateTime<Utc>>> {
+fn row_opt_timestamp(row: &SqliteRow, col: &str) -> AppResult<Option<DateTime<Utc>>> {
     match row_opt_string(row, col)? {
         Some(raw) => Ok(Some(crate::db::time::parse_timestamp(&raw)?)),
         None => Ok(None),
@@ -73,7 +78,8 @@ fn row_opt_timestamp(row: &AnyRow, col: &str) -> AppResult<Option<DateTime<Utc>>
 
 /// 判断 SQL 错误是否是唯一约束冲突。
 ///
-/// 不同数据库的错误码不同，这里用错误信息里是否出现 "unique" 判断。
+/// SQLite 的唯一约束冲突错误码是 `SQLITE_CONSTRAINT_UNIQUE`（2067），
+/// 错误信息里含 "UNIQUE constraint failed"。
 /// 唯一约束是并发初始化唯一可靠的防线，所以这个判断必须准。
 fn is_unique_violation(err: &sqlx::Error) -> bool {
     match err {
@@ -87,11 +93,11 @@ fn is_unique_violation(err: &sqlx::Error) -> bool {
 
 /// SQLx 版管理员仓储。
 pub struct SqlxAdminRepository {
-    pool: sqlx::AnyPool,
+    pool: sqlx::SqlitePool,
 }
 
 impl SqlxAdminRepository {
-    pub fn new(pool: sqlx::AnyPool) -> Self {
+    pub fn new(pool: sqlx::SqlitePool) -> Self {
         Self { pool }
     }
 }
@@ -147,9 +153,9 @@ impl AdminRepository for SqlxAdminRepository {
     async fn create_admin(&self, username: &str, password_hash: &str) -> AppResult<Option<AdminUser>> {
         let now = crate::db::time::format_timestamp(Utc::now());
 
-        // 用 RETURNING 拿自增 ID：PostgreSQL / SQLite 3.35+ / MySQL 8.0+ 都支持。
-        // 各产品对 `last_insert_id()` 的返回行为不一致（Any 驱动下还可能拿不到），
-        // RETURNING 是唯一稳定的跨产品写法。
+        // 用 RETURNING 拿自增 ID：SQLite 3.35+ 支持 RETURNING。
+        // 各产品对 `last_insert_id()` 的返回行为不一致，
+        // RETURNING 是更稳的写法。
         let result = sqlx::query(
             "INSERT INTO admin_account (username, password_hash, created_at, updated_at) \
              VALUES (?, ?, ?, ?) RETURNING id",
@@ -237,11 +243,11 @@ impl AdminRepository for SqlxAdminRepository {
 
 /// SQLx 版会话仓储。
 pub struct SqlxSessionRepository {
-    pool: sqlx::AnyPool,
+    pool: sqlx::SqlitePool,
 }
 
 impl SqlxSessionRepository {
-    pub fn new(pool: sqlx::AnyPool) -> Self {
+    pub fn new(pool: sqlx::SqlitePool) -> Self {
         Self { pool }
     }
 }
@@ -337,16 +343,16 @@ impl SessionRepository for SqlxSessionRepository {
 
 /// SQLx 版站点配置仓储。
 pub struct SqlxSiteConfigRepository {
-    pool: sqlx::AnyPool,
+    pool: sqlx::SqlitePool,
 }
 
 impl SqlxSiteConfigRepository {
-    pub fn new(pool: sqlx::AnyPool) -> Self {
+    pub fn new(pool: sqlx::SqlitePool) -> Self {
         Self { pool }
     }
 
     /// 把数据库行还原成模型。
-    fn map_row(row: &AnyRow) -> AppResult<SiteConfig> {
+    fn map_row(row: &SqliteRow) -> AppResult<SiteConfig> {
         let social_json = row_opt_string(row, "social_links")?.unwrap_or_else(|| "[]".to_string());
         let social_links: Vec<crate::models::SocialLink> =
             serde_json::from_str(&social_json).unwrap_or_default();

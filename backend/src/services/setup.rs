@@ -9,7 +9,7 @@
 //! 后到的那个会撞唯一约束，被映射成 `70003` 或 `70001`。
 
 use chrono::Utc;
-use sqlx::{AnyPool, Row};
+use sqlx::{Row, SqlitePool};
 
 use crate::config::BootstrapAdmin;
 use crate::error::{AppError, ErrorCode};
@@ -31,11 +31,11 @@ pub struct SetupResult {
 /// 初始化相关业务。
 #[derive(Clone)]
 pub struct SetupService {
-    pool: AnyPool,
+    pool: SqlitePool,
 }
 
 impl SetupService {
-    pub fn new(pool: AnyPool) -> Self {
+    pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
 
@@ -133,7 +133,7 @@ impl SetupService {
 ///
 /// 已有账号时跳过，不覆盖密码 —— 避免重启把线上改过的密码冲掉。
 pub async fn ensure_bootstrap_admin(
-    pool: &sqlx::AnyPool,
+    pool: &sqlx::SqlitePool,
     bootstrap: &BootstrapAdmin,
 ) -> Result<(), AppError> {
     let repo = SqlxAdminRepository::new(pool.clone());

@@ -2,7 +2,7 @@
 //!
 //! 装着连接池、配置与各个 service。service 层在这里构造并共享。
 
-use sqlx::AnyPool;
+use sqlx::SqlitePool;
 
 use crate::config::Config;
 use crate::services::{
@@ -12,7 +12,7 @@ use crate::services::{
 /// 全局应用状态。
 #[derive(Clone)]
 pub struct AppState {
-    pool: AnyPool,
+    pool: SqlitePool,
     config: Config,
     setup: SetupService,
     auth: AuthService,
@@ -21,7 +21,7 @@ pub struct AppState {
 
 impl AppState {
     /// 用连接池与配置构造状态。
-    pub fn new(pool: AnyPool, config: Config) -> Self {
+    pub fn new(pool: SqlitePool, config: Config) -> Self {
         let setup = SetupService::new(pool.clone());
         let auth = AuthService::new(pool.clone(), config.clone());
         let site_config = SiteConfigService::new(pool.clone());
@@ -36,7 +36,7 @@ impl AppState {
     }
 
     /// 数据库连接池。
-    pub fn pool(&self) -> &AnyPool {
+    pub fn pool(&self) -> &SqlitePool {
         &self.pool
     }
 

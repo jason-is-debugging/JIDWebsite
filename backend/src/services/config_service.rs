@@ -4,7 +4,7 @@
 //! 发布 = 插入一条新的 published 行，旧版本保留为历史。
 
 use chrono::Utc;
-use sqlx::AnyPool;
+use sqlx::SqlitePool;
 
 use crate::error::{AppError, ErrorCode};
 use crate::models::{
@@ -17,11 +17,11 @@ use crate::services::{crypto, validation};
 /// 站点配置业务。
 #[derive(Clone)]
 pub struct SiteConfigService {
-    pool: AnyPool,
+    pool: SqlitePool,
 }
 
 impl SiteConfigService {
-    pub fn new(pool: AnyPool) -> Self {
+    pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
 

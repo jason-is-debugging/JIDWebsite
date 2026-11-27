@@ -24,10 +24,12 @@ pub enum ConfigError {
 
 /// 数据库连接配置。
 ///
-/// 数据库产品待定，这里只保留连接参数。驱动由 `DATABASE_URL` 的 scheme 决定。
+/// **只用 SQLite**（契约 §六 B-01）。没有方言字段 ——
+/// `DATABASE_URL` 的 scheme 必须是 `sqlite://`，`db::build_pool` 会校验。
 #[derive(Debug, Clone)]
 pub struct DatabaseConfig {
     pub url: String,
+    /// 连接池上限。SQLite 写入串行，实际会被压到 5 以内。
     pub max_connections: u32,
     pub connect_timeout_secs: u64,
 }
