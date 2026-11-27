@@ -53,11 +53,28 @@ pub async fn build_pool(config: &DatabaseConfig) -> Result<sqlx::SqlitePool, App
         })?
         // SQLite 默认不会创建不存在的库文件。首次部署时数据库文件还不存在，
         // 不开这个开关站点就起不来。父目录仍需事先建好 —— 那是运维的事。
-        .create_if_missing(true);
+        .create_if_missing(true)
+        // 写锁冲突时等多久再放弃。SQLite 默认**不等待**，任何写锁竞争
+        // 都立刻返回 SQLITE_BUSY —— 生产环境实测 20 个并发发布有 12 个
+        // 直接 503。给 10 秒让写者排队，前提是写请求本身都很短。
+        .busy_timeout(Duration::from_secs(10))
+        // WAL（预写日志）：读写不再互相阻塞，写者可以边写边读。
+        // 不开 WAL 时 SQLite 用 DELETE 日志模式，读写互斥，
+        // 并发写会直接撞上 SQLITE_BUSY。
+        //
+        // **WAL 是数据库文件的持久化属性**，写进文件头：一旦转成 WAL，
+        // 之后所有打开这个库的连接都是 WAL 模式，不用每次重新设置。
+        // 对已存在的库文件，SQLite 会在首次以 WAL 模式打开时自动转换；
+        // 转换需要能对库文件所在目录加写锁（生产库在 /opt/jid/data，
+        // 部署单元的 ReadWritePaths 已包含该目录）。
+        .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal);
 
     // SQLite 写入是串行的，连接池开太大只会多占内存。
     // 单进程单实例的场景下，5 条连接足够。
     let pool = SqlitePoolOptions::new()
+        // `.min(5)` 是硬上限：SQLite 的写入是串行的，开再多连接也只是
+        // 多占内存排队。环境变量 `DATABASE_MAX_CONNECTIONS` 调高无效 ——
+        // 读代码时容易误解成"跟着环境变量走"，所以在这里写死。
         .max_connections(config.max_connections.min(5))
         .acquire_timeout(Duration::from_secs(config.connect_timeout_secs))
         .connect_with(opts)

@@ -398,3 +398,133 @@ fn count_files(dir: &Path) -> usize {
     }
     total
 }
+
+/// 上传返回真实的像素宽高。
+///
+/// 契约 §3.6.1 的响应示例就是 `"width": 512, "height": 512` ——
+/// 宽高必须是真实探测出来的值，不是恒为 null。
+#[tokio::test]
+async fn upload_returns_real_pixel_dimensions() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    let resp = post_multipart(
+        &app,
+        "/api/admin/site-assets",
+        Some(&token),
+        "logo.png",
+        &png_with_dimensions(512, 256),
+        "image/png",
+    )
+    .await;
+
+    assert_eq!(resp.status, axum::http::StatusCode::OK);
+    assert_eq!(resp.data().get("width").and_then(|v| v.as_i64()), Some(512));
+    assert_eq!(resp.data().get("height").and_then(|v| v.as_i64()), Some(256));
+}
+
+/// 1×1 的最小 PNG 也能报出宽高。
+#[tokio::test]
+async fn upload_of_tiny_png_reports_dimensions() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    let resp = post_multipart(
+        &app,
+        "/api/admin/site-assets",
+        Some(&token),
+        "tiny.png",
+        &tiny_png(),
+        "image/png",
+    )
+    .await;
+
+    assert_eq!(resp.status, axum::http::StatusCode::OK);
+    assert_eq!(resp.data().get("width").and_then(|v| v.as_i64()), Some(1));
+    assert_eq!(resp.data().get("height").and_then(|v| v.as_i64()), Some(1));
+}
+
+/// 超过像素上限的图片被拒 —— 这道防护曾经只声明不生效。
+///
+/// 构造方式：只改 PNG 头里的 IHDR 宽高，不生成真实像素 ——
+/// 服务端读的是**头部声明的尺寸**，不解码，所以几十字节就够了。
+#[tokio::test]
+async fn oversized_pixel_dimensions_are_rejected() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    let resp = post_multipart(
+        &app,
+        "/api/admin/site-assets",
+        Some(&token),
+        "bomb.png",
+        &png_with_dimensions(20000, 20000),
+        "image/png",
+    )
+    .await;
+
+    assert_eq!(resp.status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(resp.code(), 10003);
+    assert!(
+        resp.message().contains("4096"),
+        "错误文案应当说明像素上限，实际：{}",
+        resp.message()
+    );
+
+    // 被拒后不该留下文件
+    let site_root = app.storage_dir.join("site");
+    if site_root.exists() {
+        assert_eq!(count_files(&site_root), 0, "上传失败后不该留下文件");
+    }
+}
+
+/// 只有一边超限也要拒 —— 宽高是独立判定的。
+#[tokio::test]
+async fn dimension_limit_applies_to_width_and_height_alike() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    // 宽超限
+    let resp = post_multipart(
+        &app,
+        "/api/admin/site-assets",
+        Some(&token),
+        "wide.png",
+        &png_with_dimensions(5000, 100),
+        "image/png",
+    )
+    .await;
+    assert_eq!(resp.code(), 10003, "宽超限应当被拒");
+
+    // 高超限
+    let resp = post_multipart(
+        &app,
+        "/api/admin/site-assets",
+        Some(&token),
+        "tall.png",
+        &png_with_dimensions(100, 5000),
+        "image/png",
+    )
+    .await;
+    assert_eq!(resp.code(), 10003, "高超限应当被拒");
+}
+
+/// 恰好等于上限的图片放行 —— 边界内侧。
+#[tokio::test]
+async fn dimensions_exactly_at_limit_are_accepted() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    let resp = post_multipart(
+        &app,
+        "/api/admin/site-assets",
+        Some(&token),
+        "edge.png",
+        &png_with_dimensions(4096, 4096),
+        "image/png",
+    )
+    .await;
+
+    assert_eq!(resp.status, axum::http::StatusCode::OK);
+    assert_eq!(resp.data().get("width").and_then(|v| v.as_i64()), Some(4096));
+}

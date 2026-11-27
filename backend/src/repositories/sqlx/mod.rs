@@ -21,26 +21,30 @@ use crate::models::{
 };
 use crate::repositories::{AdminRepository, SessionRepository, SiteConfigRepository};
 
+mod site_config;
+
+pub use site_config::SqlxSiteConfigRepository;
+
 /// 从任意一行取字符串字段。
-fn row_string(row: &SqliteRow, col: &str) -> AppResult<String> {
+pub(super) fn row_string(row: &SqliteRow, col: &str) -> AppResult<String> {
     row.try_get::<String, _>(col)
         .map_err(|e| AppError::Internal(format!("读取列 {col} 失败：{e}")))
 }
 
 /// 从任意一行取可选字符串字段。
-fn row_opt_string(row: &SqliteRow, col: &str) -> AppResult<Option<String>> {
+pub(super) fn row_opt_string(row: &SqliteRow, col: &str) -> AppResult<Option<String>> {
     row.try_get::<Option<String>, _>(col)
         .map_err(|e| AppError::Internal(format!("读取列 {col} 失败：{e}")))
 }
 
 /// 从任意一行取整数字段。
-fn row_i64(row: &SqliteRow, col: &str) -> AppResult<i64> {
+pub(super) fn row_i64(row: &SqliteRow, col: &str) -> AppResult<i64> {
     row.try_get::<i64, _>(col)
         .map_err(|e| AppError::Internal(format!("读取列 {col} 失败：{e}")))
 }
 
 /// 从任意一行取可选整数字段。
-fn row_opt_i64(row: &SqliteRow, col: &str) -> AppResult<Option<i64>> {
+pub(super) fn row_opt_i64(row: &SqliteRow, col: &str) -> AppResult<Option<i64>> {
     row.try_get::<Option<i64>, _>(col)
         .map_err(|e| AppError::Internal(format!("读取列 {col} 失败：{e}")))
 }
@@ -50,7 +54,7 @@ fn row_opt_i64(row: &SqliteRow, col: &str) -> AppResult<Option<i64>> {
 /// SQLite 没有原生布尔类型，列里存的是 INTEGER 0/1。
 /// 驱动支持直接解出 `bool`，但为了兼容"列被手工写成了别的整数值"的情况，
 /// 这里按整数读、再自己转 —— 读出来的永远是 `true`/`false`，不会是 `1`/`0`。
-fn row_opt_bool(row: &SqliteRow, col: &str) -> AppResult<Option<bool>> {
+pub(super) fn row_opt_bool(row: &SqliteRow, col: &str) -> AppResult<Option<bool>> {
     if let Some(v) = row_opt_i64(row, col)? {
         return Ok(Some(v != 0));
     }
@@ -63,17 +67,34 @@ fn row_opt_bool(row: &SqliteRow, col: &str) -> AppResult<Option<bool>> {
 /// 从任意一行取时间字段。
 ///
 /// 时间列以 RFC 3339 字符串存储（见 `db::time`），这里解析回强类型。
-fn row_timestamp(row: &SqliteRow, col: &str) -> AppResult<DateTime<Utc>> {
+pub(super) fn row_timestamp(row: &SqliteRow, col: &str) -> AppResult<DateTime<Utc>> {
     let raw = row_string(row, col)?;
     crate::db::time::parse_timestamp(&raw)
 }
 
 /// 从任意一行取可选时间字段。
-fn row_opt_timestamp(row: &SqliteRow, col: &str) -> AppResult<Option<DateTime<Utc>>> {
+pub(super) fn row_opt_timestamp(row: &SqliteRow, col: &str) -> AppResult<Option<DateTime<Utc>>> {
     match row_opt_string(row, col)? {
         Some(raw) => Ok(Some(crate::db::time::parse_timestamp(&raw)?)),
         None => Ok(None),
     }
+}
+
+/// 把一行会话记录映射成 `Session`。
+///
+/// 两个会话查询（过滤过期 / 不过滤过期）列完全一样，映射逻辑抽一份 ——
+/// 复制粘贴的版本迟早会漏改一列。
+fn map_session_row(row: &SqliteRow) -> AppResult<Session> {
+    Ok(Session {
+        id: row_i64(row, "id")?,
+        admin_id: row_i64(row, "admin_id")?,
+        token_hash: row_string(row, "token_hash")?,
+        user_agent: row_opt_string(row, "user_agent")?,
+        ip_address: row_opt_string(row, "ip_address")?,
+        expires_at: row_timestamp(row, "expires_at")?,
+        created_at: row_timestamp(row, "created_at")?,
+        last_used_at: row_timestamp(row, "last_used_at")?,
+    })
 }
 
 /// 判断 SQL 错误是否是唯一约束冲突。
@@ -86,6 +107,26 @@ fn is_unique_violation(err: &sqlx::Error) -> bool {
         sqlx::Error::Database(db_err) => {
             let msg = db_err.message().to_lowercase();
             msg.contains("unique") || msg.contains("duplicate")
+        }
+        _ => false,
+    }
+}
+
+/// 判断 SQL 错误是不是撞了"最多一行草稿"的部分唯一索引。
+///
+/// 索引 `uq_site_config_single_draft` 作用在 `site_config.status` 上，
+/// 冲突时报 "UNIQUE constraint failed: site_config.status"。
+///
+/// 要和 `uq_site_config_status_version`（版本号唯一）区分开：
+/// 前者是"草稿已经有了一行"，改成更新即可；
+/// 后者是"版本号撞了"，说明版本分配还有竞态。
+pub(super) fn is_single_draft_violation(err: &sqlx::Error) -> bool {
+    match err {
+        sqlx::Error::Database(db_err) => {
+            let msg = db_err.message().to_lowercase();
+            msg.contains("unique constraint failed")
+                && msg.contains("site_config.status")
+                && !msg.contains("site_config.status, site_config.version")
         }
         _ => false,
     }
@@ -301,16 +342,26 @@ impl SessionRepository for SqlxSessionRepository {
         .await?;
 
         match row {
-            Some(r) => Ok(Some(Session {
-                id: row_i64(&r, "id")?,
-                admin_id: row_i64(&r, "admin_id")?,
-                token_hash: row_string(&r, "token_hash")?,
-                user_agent: row_opt_string(&r, "user_agent")?,
-                ip_address: row_opt_string(&r, "ip_address")?,
-                expires_at: row_timestamp(&r, "expires_at")?,
-                created_at: row_timestamp(&r, "created_at")?,
-                last_used_at: row_timestamp(&r, "last_used_at")?,
-            })),
+            Some(r) => Ok(Some(map_session_row(&r)?)),
+            None => Ok(None),
+        }
+    }
+
+    /// 按摘要查会话，不过滤过期。
+    ///
+    /// `token_hash` 上有 UNIQUE 约束（自带索引），所以这条查询走索引 ——
+    /// 比 `find_valid_session` 多一次索引查找，换来"过期"与"无效"可区分。
+    async fn find_session_by_hash(&self, token_hash: &str) -> AppResult<Option<Session>> {
+        let row = sqlx::query(
+            "SELECT id, admin_id, token_hash, user_agent, ip_address, expires_at, created_at, last_used_at \
+             FROM admin_session WHERE token_hash = ?",
+        )
+        .bind(token_hash)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        match row {
+            Some(r) => Ok(Some(map_session_row(&r)?)),
             None => Ok(None),
         }
     }
@@ -341,219 +392,3 @@ impl SessionRepository for SqlxSessionRepository {
     }
 }
 
-/// SQLx 版站点配置仓储。
-pub struct SqlxSiteConfigRepository {
-    pool: sqlx::SqlitePool,
-}
-
-impl SqlxSiteConfigRepository {
-    pub fn new(pool: sqlx::SqlitePool) -> Self {
-        Self { pool }
-    }
-
-    /// 把数据库行还原成模型。
-    fn map_row(row: &SqliteRow) -> AppResult<SiteConfig> {
-        let social_json = row_opt_string(row, "social_links")?.unwrap_or_else(|| "[]".to_string());
-        let social_links: Vec<crate::models::SocialLink> =
-            serde_json::from_str(&social_json).unwrap_or_default();
-
-        let content = SiteConfigContent {
-            site_name: row_string(row, "site_name")?,
-            logo_url: row_opt_string(row, "logo_url")?,
-            avatar_url: row_opt_string(row, "avatar_url")?,
-            slogan: row_opt_string(row, "slogan")?,
-            seo_description: row_opt_string(row, "seo_description")?,
-            footer_copyright: row_opt_string(row, "footer_copyright")?,
-            icp_number: row_opt_string(row, "icp_number")?,
-            about_md: row_opt_string(row, "about_md")?,
-            email: row_opt_string(row, "email")?,
-            social_links,
-            home: crate::models::HomeSettings {
-                show_blog: row_opt_bool(row, "home_show_blog")?.unwrap_or(true),
-                show_drive: row_opt_bool(row, "home_show_drive")?.unwrap_or(true),
-                blog_count: row_opt_i64(row, "home_blog_count")?.unwrap_or(5) as i32,
-                drive_count: row_opt_i64(row, "home_drive_count")?.unwrap_or(5) as i32,
-            },
-        };
-
-        Ok(SiteConfig {
-            id: row_i64(row, "id")?,
-            status: ConfigStatus::from_str_lossy(&row_string(row, "status")?),
-            version: row_i64(row, "version")? as i32,
-            content,
-            published_at: row_opt_timestamp(row, "published_at")?,
-            created_at: row_timestamp(row, "created_at")?,
-            updated_at: row_timestamp(row, "updated_at")?,
-        })
-    }
-
-    /// 取下一个版本号：草稿与已发布共用同一计数器。
-    async fn next_version(&self) -> AppResult<i32> {
-        let row = sqlx::query("SELECT MAX(version) AS max_version FROM site_config")
-            .fetch_one(&self.pool)
-            .await?;
-        let max = row_opt_i64(&row, "max_version")?.unwrap_or(0);
-        Ok(max as i32 + 1)
-    }
-}
-
-#[async_trait]
-impl SiteConfigRepository for SqlxSiteConfigRepository {
-    async fn get_draft(&self) -> AppResult<Option<SiteConfig>> {
-        let row = sqlx::query(
-            "SELECT id, status, version, site_name, logo_url, avatar_url, slogan, seo_description, \
-                    footer_copyright, icp_number, about_md, email, social_links, \
-                    home_show_blog, home_show_drive, home_blog_count, home_drive_count, \
-                    published_at, created_at, updated_at \
-             FROM site_config WHERE status = 'draft' ORDER BY version DESC LIMIT 1",
-        )
-        .fetch_optional(&self.pool)
-        .await?;
-
-        match row {
-            Some(r) => Ok(Some(Self::map_row(&r)?)),
-            None => Ok(None),
-        }
-    }
-
-    async fn get_published(&self) -> AppResult<Option<SiteConfig>> {
-        let row = sqlx::query(
-            "SELECT id, status, version, site_name, logo_url, avatar_url, slogan, seo_description, \
-                    footer_copyright, icp_number, about_md, email, social_links, \
-                    home_show_blog, home_show_drive, home_blog_count, home_drive_count, \
-                    published_at, created_at, updated_at \
-             FROM site_config WHERE status = 'published' ORDER BY version DESC LIMIT 1",
-        )
-        .fetch_optional(&self.pool)
-        .await?;
-
-        match row {
-            Some(r) => Ok(Some(Self::map_row(&r)?)),
-            None => Ok(None),
-        }
-    }
-
-    async fn save_draft(&self, content: &SiteConfigContent) -> AppResult<SiteConfig> {
-        let social_json = serde_json::to_string(&content.social_links)
-            .map_err(|e| AppError::Internal(format!("序列化社交链接失败：{e}")))?;
-        let now = Utc::now();
-
-        let existing = self.get_draft().await?;
-
-        if let Some(draft) = existing {
-            sqlx::query(
-                "UPDATE site_config SET site_name = ?, logo_url = ?, avatar_url = ?, slogan = ?, \
-                        seo_description = ?, footer_copyright = ?, icp_number = ?, about_md = ?, \
-                        email = ?, social_links = ?, home_show_blog = ?, home_show_drive = ?, \
-                        home_blog_count = ?, home_drive_count = ?, updated_at = ? \
-                 WHERE id = ?",
-            )
-            .bind(&content.site_name)
-            .bind(&content.logo_url)
-            .bind(&content.avatar_url)
-            .bind(&content.slogan)
-            .bind(&content.seo_description)
-            .bind(&content.footer_copyright)
-            .bind(&content.icp_number)
-            .bind(&content.about_md)
-            .bind(&content.email)
-            .bind(&social_json)
-            .bind(content.home.show_blog)
-            .bind(content.home.show_drive)
-            .bind(content.home.blog_count)
-            .bind(content.home.drive_count)
-            .bind(crate::db::time::format_timestamp(now))
-            .bind(draft.id)
-            .execute(&self.pool)
-            .await?;
-
-            return self.get_draft().await?.ok_or_else(|| {
-                AppError::Internal("更新草稿后读不到草稿行".to_string())
-            });
-        }
-
-        let version = self.next_version().await?;
-        sqlx::query(
-            "INSERT INTO site_config \
-             (status, version, site_name, logo_url, avatar_url, slogan, seo_description, \
-              footer_copyright, icp_number, about_md, email, social_links, \
-              home_show_blog, home_show_drive, home_blog_count, home_drive_count, \
-              created_at, updated_at) \
-             VALUES ('draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(version)
-        .bind(&content.site_name)
-        .bind(&content.logo_url)
-        .bind(&content.avatar_url)
-        .bind(&content.slogan)
-        .bind(&content.seo_description)
-        .bind(&content.footer_copyright)
-        .bind(&content.icp_number)
-        .bind(&content.about_md)
-        .bind(&content.email)
-        .bind(&social_json)
-        .bind(content.home.show_blog)
-        .bind(content.home.show_drive)
-        .bind(content.home.blog_count)
-        .bind(content.home.drive_count)
-        .bind(crate::db::time::format_timestamp(now))
-        .bind(crate::db::time::format_timestamp(now))
-        .execute(&self.pool)
-        .await?;
-
-        self.get_draft()
-            .await?
-            .ok_or_else(|| AppError::Internal("创建草稿后读不到草稿行".to_string()))
-    }
-
-    async fn publish_draft(&self) -> AppResult<SiteConfig> {
-        let draft = self.get_draft().await?.ok_or_else(|| {
-            AppError::business_with(ErrorCode::ValidationFailed, "站点配置尚未发布")
-        })?;
-
-        let version = self.next_version().await?;
-        let now = Utc::now();
-        let social_json = serde_json::to_string(&draft.content.social_links)
-            .map_err(|e| AppError::Internal(format!("序列化社交链接失败：{e}")))?;
-
-        sqlx::query(
-            "INSERT INTO site_config \
-             (status, version, site_name, logo_url, avatar_url, slogan, seo_description, \
-              footer_copyright, icp_number, about_md, email, social_links, \
-              home_show_blog, home_show_drive, home_blog_count, home_drive_count, \
-              published_at, created_at, updated_at) \
-             VALUES ('published', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(version)
-        .bind(&draft.content.site_name)
-        .bind(&draft.content.logo_url)
-        .bind(&draft.content.avatar_url)
-        .bind(&draft.content.slogan)
-        .bind(&draft.content.seo_description)
-        .bind(&draft.content.footer_copyright)
-        .bind(&draft.content.icp_number)
-        .bind(&draft.content.about_md)
-        .bind(&draft.content.email)
-        .bind(&social_json)
-        .bind(draft.content.home.show_blog)
-        .bind(draft.content.home.show_drive)
-        .bind(draft.content.home.blog_count)
-        .bind(draft.content.home.drive_count)
-        .bind(crate::db::time::format_timestamp(now))
-        .bind(crate::db::time::format_timestamp(now))
-        .bind(crate::db::time::format_timestamp(now))
-        .execute(&self.pool)
-        .await?;
-
-        self.get_published()
-            .await?
-            .ok_or_else(|| AppError::Internal("发布后读不到已发布行".to_string()))
-    }
-
-    async fn delete_draft(&self) -> AppResult<bool> {
-        let result = sqlx::query("DELETE FROM site_config WHERE status = 'draft'")
-            .execute(&self.pool)
-            .await?;
-        Ok(result.rows_affected() > 0)
-    }
-}

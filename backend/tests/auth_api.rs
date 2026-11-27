@@ -175,6 +175,90 @@ async fn invalid_token_returns_token_invalid() {
     assert_eq!(resp.code(), 20005);
 }
 
+/// 会话过期返回 20002（契约 §3.4 定义的"会话已过期"）。
+///
+/// 契约把"过期"（20002）与"凭证无效"（20005）分成两个码 ——
+/// 实现上必须能区分，否则 20002 成了死码。
+#[tokio::test]
+async fn expired_session_returns_session_expired() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    // 过期前是好的
+    assert_eq!(
+        get_with_token(&app, "/api/auth/me", &token).await.status,
+        axum::http::StatusCode::OK
+    );
+
+    // 把过期时间改到过去
+    expire_all_sessions(&app).await;
+
+    let resp = get_with_token(&app, "/api/auth/me", &token).await;
+
+    assert_eq!(
+        resp.status,
+        axum::http::StatusCode::UNAUTHORIZED,
+        "过期会话仍然应当是 401"
+    );
+    assert_eq!(
+        resp.code(),
+        20002,
+        "过期会话应当返回 20002，实际：{} ({})",
+        resp.code(),
+        resp.message()
+    );
+}
+
+/// 过期会话与无效 token 对外都是 401 —— 区别只在错误码。
+///
+/// 这条锁住"可区分过期"不会改变对外的 HTTP 语义：
+/// 游客与无效 token 的行为必须完全一致。
+#[tokio::test]
+async fn expired_and_invalid_token_both_return_401() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    expire_all_sessions(&app).await;
+
+    let expired = get_with_token(&app, "/api/auth/me", &token).await;
+    let invalid = get_with_token(&app, "/api/auth/me", "not-a-real-token").await;
+
+    assert_eq!(expired.status, axum::http::StatusCode::UNAUTHORIZED);
+    assert_eq!(invalid.status, axum::http::StatusCode::UNAUTHORIZED);
+
+    // 错误码不同，但都是登录页场景
+    assert_eq!(expired.code(), 20002);
+    assert_eq!(invalid.code(), 20005);
+}
+
+/// 过期会话调后台接口同样返回 20002。
+#[tokio::test]
+async fn expired_session_on_admin_endpoint_returns_session_expired() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    expire_all_sessions(&app).await;
+
+    let resp = get_with_token(&app, "/api/admin/site-config", &token).await;
+
+    assert_eq!(resp.status, axum::http::StatusCode::UNAUTHORIZED);
+    assert_eq!(resp.code(), 20002);
+}
+
+/// 过期会话走 Cookie 通道也返回 20002。
+#[tokio::test]
+async fn expired_session_via_cookie_returns_session_expired() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    expire_all_sessions(&app).await;
+
+    let resp = get_with_cookie(&app, "/api/auth/me", &token).await;
+
+    assert_eq!(resp.status, axum::http::StatusCode::UNAUTHORIZED);
+    assert_eq!(resp.code(), 20002);
+}
+
 /// 登出后旧 token 立即失效。
 #[tokio::test]
 async fn logout_invalidates_the_token() {

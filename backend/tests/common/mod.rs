@@ -545,6 +545,15 @@ pub async fn get_bytes(app: &TestApp, path: &str) -> (StatusCode, axum::http::He
 
 /// 一个最小合法 PNG 的字节内容（1×1 像素）。
 pub fn tiny_png() -> Vec<u8> {
+    png_with_dimensions(1, 1)
+}
+
+/// 构造一个 PNG 头部 + IEND 的最小文件，宽高由参数指定。
+///
+/// **不生成真实像素数据** —— 服务端只读文件头里的 IHDR 宽高，
+/// 不解码像素。所以声明多大的尺寸都能用几十字节构造出来，
+/// 不必真的造一张 5000×5000 的图。
+pub fn png_with_dimensions(width: u32, height: u32) -> Vec<u8> {
     // PNG 魔数 + IHDR + IDAT + IEND。
     let mut out: Vec<u8> = vec![
         0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, // 魔数
@@ -552,8 +561,8 @@ pub fn tiny_png() -> Vec<u8> {
     // IHDR 块：长度 13 + "IHDR" + 数据 + CRC
     out.extend_from_slice(&[0x00, 0x00, 0x00, 0x0D]);
     out.extend_from_slice(b"IHDR");
-    out.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]); // 宽 1
-    out.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]); // 高 1
+    out.extend_from_slice(&width.to_be_bytes()); // 宽
+    out.extend_from_slice(&height.to_be_bytes()); // 高
     out.extend_from_slice(&[0x08, 0x06, 0x00, 0x00, 0x00]); // 位深/颜色类型等
     out.extend_from_slice(&[0x1F, 0x15, 0xC4, 0x89]); // CRC（不校验，仅占位）
     // IEND
@@ -640,6 +649,21 @@ pub async fn count_sessions(app: &TestApp) -> i64 {
         .await
         .expect("查询应当成功")
         .get::<i64, _>("c")
+}
+
+/// 把所有会话的过期时间改到过去，模拟"会话已过期"。
+///
+/// 库里存的是 RFC 3339 字符串，字典序即时间序 ——
+/// 写一个明显更早的时间戳即可。
+pub async fn expire_all_sessions(app: &TestApp) {
+    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
+        .await
+        .expect("测试数据库应当能连上");
+
+    sqlx::query("UPDATE admin_session SET expires_at = '2000-01-01T00:00:00Z'")
+        .execute(&pool)
+        .await
+        .expect("应当能改过期时间");
 }
 
 /// 在测试库里跑一条查询，把第一行取出来。

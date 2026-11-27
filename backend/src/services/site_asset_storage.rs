@@ -15,6 +15,7 @@ use futures::StreamExt;
 use tokio::io::AsyncWriteExt;
 
 use crate::error::{AppError, ErrorCode};
+use crate::services::image_dim;
 use crate::services::site_asset;
 
 /// 上传内容的字节流。出错时用 `AppError` 包装。
@@ -156,45 +157,20 @@ pub async fn store_asset(
     target: &Path,
     max_bytes: usize,
 ) -> Result<site_asset::StoredAsset, AppError> {
-    // 扩展名由服务端嗅探文件头决定 —— 先读一小段头部。
-    // 头部本身也会写回文件，不丢内容。
-    let mut header: Vec<u8> = Vec::with_capacity(HEADER_LEN);
-
-    while header.len() < HEADER_LEN {
-        let Some(item) = chunks.next().await else {
-            break;
-        };
-
-        let chunk = item?;
-        header.extend_from_slice(&chunk);
-    }
-
-    let Some(image_type) = site_asset::sniff_image_type(&header) else {
-        return Err(AppError::business_with(
-            ErrorCode::ValidationFailed,
-            "文件不是有效的图片",
-        ));
-    };
-
+    // 落盘与探测**同时进行**：边收边写，文件内容一个字节都不丢；
+    // 另外留一份**有上限**的头部副本用于嗅探类型与探测像素尺寸。
+    //
+    // 为什么要有上限？multipart 的 chunk 可能很大，全留在内存里
+    // 就等于"整个文件读进内存"，违背流式落盘的要求。
+    // 上限取 `PROBE_LEN` —— 嗅探只要 32 字节，尺寸探测要更多
+    // （JPEG 的 SOF 段位置不定，实测可到几 KB 处）。
     let mut file = tokio::fs::File::create(target).await.map_err(|e| {
         tracing::error!(error = %e, path = %target.display(), "创建素材文件失败");
         AppError::business(ErrorCode::InternalError)
     })?;
 
-    let mut written = header.len() as u64;
-
-    // 头部本身就超限的情况。
-    if written > max_bytes as u64 {
-        return Err(AppError::business_with(
-            ErrorCode::PayloadTooLarge,
-            "图片大小不能超过 5 MB",
-        ));
-    }
-
-    if let Err(e) = file.write_all(&header).await {
-        tracing::error!(error = %e, "写入素材文件失败");
-        return Err(AppError::business(ErrorCode::InternalError));
-    }
+    let mut probe: Vec<u8> = Vec::with_capacity(PROBE_LEN);
+    let mut written: u64 = 0;
 
     // 边收边写，超过上限就中断。
     while let Some(item) = chunks.next().await {
@@ -213,6 +189,12 @@ pub async fn store_asset(
             tracing::error!(error = %e, "写入素材文件失败");
             return Err(AppError::business(ErrorCode::InternalError));
         }
+
+        // 探测副本只留头部 —— 超出的部分对探测没用。
+        if probe.len() < PROBE_LEN {
+            let take = PROBE_LEN - probe.len();
+            probe.extend_from_slice(&chunk[..take.min(chunk.len())]);
+        }
     }
 
     if let Err(e) = file.flush().await {
@@ -221,19 +203,48 @@ pub async fn store_asset(
     }
     drop(file);
 
+    // 嗅探与尺寸探测都基于已经落盘的那份头部副本。
+    let Some(image_type) = site_asset::sniff_image_type(&probe) else {
+        return Err(AppError::business_with(
+            ErrorCode::ValidationFailed,
+            "文件不是有效的图片",
+        ));
+    };
+
+    // 像素尺寸校验。声明超过上限就拒 —— 这是防解压炸弹的关键一道。
+    let dimensions = image_dim::probe(&probe);
+    if let Some(dims) = dimensions {
+        if dims.width > site_asset::MAX_IMAGE_DIMENSION
+            || dims.height > site_asset::MAX_IMAGE_DIMENSION
+        {
+            return Err(AppError::business_with(
+                ErrorCode::ValidationFailed,
+                format!(
+                    "图片尺寸不能超过 {}×{} 像素",
+                    site_asset::MAX_IMAGE_DIMENSION,
+                    site_asset::MAX_IMAGE_DIMENSION
+                ),
+            ));
+        }
+    }
+
     Ok(site_asset::StoredAsset {
         url: String::new(),
         path: String::new(),
         filename: String::new(),
         mime: image_type.mime.to_string(),
         size: written,
-        width: None,
-        height: None,
+        width: dimensions.map(|d| d.width),
+        height: dimensions.map(|d| d.height),
     })
 }
 
-/// 文件头字节数。够覆盖 PNG / GIF / WebP / JPEG 的魔数。
-const HEADER_LEN: usize = 32;
+/// 探测尺寸要读的字节数。
+///
+/// 嗅探只要 32 字节，但 JPEG 的 SOF 段位置不定 —— 大头文件（EXIF 塞满）
+/// 里 SOF 可能落在几 KB 处。64 KiB 足够覆盖常见情况，且仍远小于
+/// 单文件 5 MiB 上限，不会把整个文件读进内存。
+const PROBE_LEN: usize = 64 * 1024;
 
 /// 读文件的元信息（字节数）。
 pub async fn file_size(path: &Path) -> Result<u64, AppError> {

@@ -21,6 +21,10 @@ use serde::Serialize;
 
 use crate::response::ApiErrorResponse;
 
+mod sqlite_code;
+
+use sqlite_code::is_lock_contention;
+
 // 当前请求的 ID。
 //
 // 用任务局部变量传递：错误类型 `AppError` 本身不携带请求上下文，
@@ -159,6 +163,13 @@ pub enum AppError {
         code: ErrorCode,
         message: String,
     },
+    /// 数据库写锁冲突（`SQLITE_BUSY` / `SQLITE_LOCKED`）。
+    ///
+    /// 单独拆出来是因为它跟"连不上数据库"是两回事：
+    /// 连接是好的，只是这次写没抢到锁。报成"数据库连接失败"会把运维
+    /// 引到连接串 / 网络 / 防火墙方向，而那些全都没问题。
+    /// 对前端来说这是个**可重试**的临时故障。
+    DatabaseBusy(sqlx::Error),
     /// 数据库错误。原始错误写进日志，对外只给笼统文案。
     Database(sqlx::Error),
     /// 未预期的内部错误。
@@ -186,6 +197,7 @@ impl AppError {
     pub fn code(&self) -> ErrorCode {
         match self {
             AppError::Business { code, .. } => *code,
+            AppError::DatabaseBusy(_) => ErrorCode::RateLimited,
             AppError::Database(_) => ErrorCode::DatabaseUnavailable,
             AppError::Internal(_) => ErrorCode::InternalError,
         }
@@ -195,6 +207,9 @@ impl AppError {
     pub fn public_message(&self) -> String {
         match self {
             AppError::Business { message, .. } => message.clone(),
+            // 写锁冲突用专门的文案：前端靠"重试"两个字提示用户再点一次，
+            // 运维靠"数据库繁忙"知道这不是连接故障。
+            AppError::DatabaseBusy(_) => "数据库繁忙，请稍后重试".to_string(),
             AppError::Database(_) => ErrorCode::DatabaseUnavailable.default_message().to_string(),
             AppError::Internal(_) => ErrorCode::InternalError.default_message().to_string(),
         }
@@ -205,6 +220,7 @@ impl std::fmt::Display for AppError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             AppError::Business { message, .. } => write!(f, "{message}"),
+            AppError::DatabaseBusy(e) => write!(f, "数据库繁忙（写锁冲突）：{e}"),
             AppError::Database(e) => write!(f, "数据库错误：{e}"),
             AppError::Internal(m) => write!(f, "内部错误：{m}"),
         }
@@ -215,7 +231,11 @@ impl std::error::Error for AppError {}
 
 impl From<sqlx::Error> for AppError {
     fn from(e: sqlx::Error) -> Self {
-        AppError::Database(e)
+        if is_lock_contention(&e) {
+            AppError::DatabaseBusy(e)
+        } else {
+            AppError::Database(e)
+        }
     }
 }
 
@@ -237,6 +257,12 @@ impl IntoResponse for AppError {
         // 内部错误必须留痕，否则会被静默吞掉。
         if matches!(self, AppError::Database(_) | AppError::Internal(_)) {
             tracing::error!(error = %self, "请求处理失败");
+        }
+
+        // 写锁冲突是临时故障、且重试往往就成功了 —— 记 warn 而不是 error，
+        // 免得正常的高并发写把错误日志刷爆。
+        if let AppError::DatabaseBusy(_) = &self {
+            tracing::warn!(error = %self, "数据库写锁冲突，建议重试");
         }
 
         let body = ApiErrorResponse {
@@ -268,6 +294,42 @@ mod tests {
     fn database_error_maps_to_database_unavailable() {
         let err = AppError::Database(sqlx::Error::RowNotFound);
         assert_eq!(err.code(), ErrorCode::DatabaseUnavailable);
+    }
+
+    #[test]
+    fn busy_database_error_is_retryable_not_connection_failure() {
+        // 写锁冲突不能报成"数据库连接失败"—— 那会把运维引到连接串/网络/防火墙。
+        let err = AppError::DatabaseBusy(sqlx::Error::RowNotFound);
+        assert_eq!(err.code(), ErrorCode::RateLimited);
+        assert_ne!(err.code(), ErrorCode::DatabaseUnavailable);
+        assert_eq!(err.code().status(), StatusCode::TOO_MANY_REQUESTS);
+    }
+
+    #[test]
+    fn busy_database_error_message_tells_user_to_retry() {
+        let err = AppError::DatabaseBusy(sqlx::Error::RowNotFound);
+        let msg = err.public_message();
+        assert!(msg.contains("忙"), "文案应当说明是数据库繁忙：{msg}");
+        assert!(msg.contains("重试"), "文案应当提示重试：{msg}");
+        assert!(!msg.contains("连接失败"), "文案不该说成连接失败：{msg}");
+    }
+
+    #[test]
+    fn busy_database_error_keeps_original_detail_in_display() {
+        // 原始错误只在 Display 里，进日志用，不对前端暴露
+        let err = AppError::DatabaseBusy(sqlx::Error::RowNotFound);
+        assert!(err.to_string().contains("数据库繁忙"));
+    }
+
+    #[test]
+    fn non_busy_database_error_stays_database_unavailable() {
+        // 不是锁冲突的数据库错误仍然报 60002
+        let err = AppError::from(sqlx::Error::RowNotFound);
+        assert_eq!(err.code(), ErrorCode::DatabaseUnavailable);
+        assert_eq!(
+            err.public_message(),
+            ErrorCode::DatabaseUnavailable.default_message()
+        );
     }
 
     #[test]

@@ -7,7 +7,7 @@
 //! 跑起来；挂一个内存实现即可，接口层和业务层的代码完全不用改。
 
 pub mod memory;
-pub mod sqlx_impl;
+pub mod sqlx;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -71,6 +71,19 @@ pub trait SessionRepository: Send + Sync {
 
     /// 按摘要查会话。会话不存在或已过期都返回 `None`。
     async fn find_valid_session(&self, token_hash: &str) -> AppResult<Option<Session>>;
+
+    /// 按摘要查会话，**不过滤过期**。
+    ///
+    /// 为什么要区分于 `find_valid_session`：契约把"会话过期"（`20002`）
+    /// 与"凭证无效"（`20005`）分成两个错误码，但 SQL 里带
+    /// `expires_at > ?` 过滤后两者都变成 `None`，死码无法区分。
+    ///
+    /// 拆成"先按摘要查、再由调用方判断过期"之后：
+    /// - 过期 → `20002`
+    /// - 查不到 → `20005`
+    ///
+    /// 两种情况对外都是 401，区别只在错误码 —— 不泄露任何额外信息。
+    async fn find_session_by_hash(&self, token_hash: &str) -> AppResult<Option<Session>>;
 
     /// 按摘要删除会话。登出时调用，删掉即立即失效。
     async fn delete_session(&self, token_hash: &str) -> AppResult<()>;

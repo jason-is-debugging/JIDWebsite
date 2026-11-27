@@ -14,7 +14,7 @@ use sqlx::{Row, SqlitePool};
 use crate::config::BootstrapAdmin;
 use crate::error::{AppError, ErrorCode};
 use crate::models::{AdminUser, SetupStatus};
-use crate::repositories::sqlx_impl::SqlxAdminRepository;
+use crate::repositories::sqlx::SqlxAdminRepository;
 use crate::repositories::AdminRepository;
 use crate::services::crypto;
 use crate::services::validation;

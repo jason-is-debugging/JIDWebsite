@@ -3,6 +3,7 @@
 //! 纯函数，无 IO，可以直接单测。校验规则以契约 §3.3 / §3.5 为准。
 
 use crate::error::{AppError, ErrorCode};
+use crate::services::url_check;
 
 /// 用户名长度下限。
 pub const USERNAME_MIN_LEN: usize = 3;
@@ -109,26 +110,23 @@ pub fn validate_password_confirmation(
 
 /// 校验站内相对路径或 http/https URL。
 ///
-/// 用于 Logo、头像等资源地址。拒绝 `javascript:` 及其它协议。
+/// 用于 Logo、头像等资源地址。拒绝 `javascript:` 及其它协议，
+/// 也拒绝协议相对 URL（`//evil.com/x.png`）与目录穿越（`/../`）。
+///
+/// 具体规则见 [`crate::services::url_check`] —— 与社交链接共用同一套判断。
 pub fn validate_asset_url(field: &str, value: &str) -> Result<(), AppError> {
     let trimmed = value.trim();
 
+    // 空串等价于"不填"，不是错误。
     if trimmed.is_empty() {
         return Ok(());
     }
 
-    let ok = trimmed.starts_with('/')
-        || trimmed.starts_with("http://")
-        || trimmed.starts_with("https://");
-
-    if !ok {
-        return Err(AppError::business_with(
-            ErrorCode::ValidationFailed,
-            format!("{field}地址格式不正确"),
-        ));
+    if trimmed.starts_with('/') {
+        return url_check::check_url(field, trimmed, url_check::UrlKind::SitePath);
     }
 
-    Ok(())
+    url_check::check_url(field, trimmed, url_check::UrlKind::Http)
 }
 
 /// 校验邮箱。含 `@` 且有域名部分，够用即可。
@@ -439,6 +437,46 @@ mod tests {
     fn asset_url_tolerates_surrounding_whitespace() {
         // 前后空白应当被裁掉后校验，而不是直接判非法
         assert!(validate_asset_url("Logo", "  https://a.com/x.png  ").is_ok());
+    }
+
+    // ---- URL 绕过手法（审计实测放行的四类） ----
+
+    #[test]
+    fn asset_url_rejects_protocol_relative_url() {
+        // `//evil.com/x.png` 是协议相对 URL，浏览器解析成 https://evil.com/x.png
+        // —— 后端放行就等于把 Logo 换成站外内容
+        assert!(validate_asset_url("Logo", "//evil.com/x.png").is_err());
+    }
+
+    #[test]
+    fn asset_url_rejects_parent_traversal_in_absolute_path() {
+        // 前端拼上站点域名后请求的是自己服务器上的穿越路径
+        assert!(validate_asset_url("Logo", "/../../etc/passwd").is_err());
+        assert!(validate_asset_url("Logo", "/api/site-assets/../../etc/passwd").is_err());
+        assert!(validate_asset_url("Logo", "/a/../b").is_err());
+    }
+
+    #[test]
+    fn asset_url_accepts_generated_asset_path() {
+        // 服务端生成的素材路径形态必须放行 —— 这才是正常路径
+        assert!(validate_asset_url(
+            "Logo",
+            "/api/site-assets/2026/11/27/sa_0123456789abcdef.png"
+        )
+        .is_ok());
+        assert!(validate_asset_url("Logo", "https://example.com/a.png").is_ok());
+    }
+
+    #[test]
+    fn asset_url_rejects_empty_http_host() {
+        assert!(validate_asset_url("Logo", "https://").is_err());
+        assert!(validate_asset_url("Logo", "http://").is_err());
+    }
+
+    #[test]
+    fn asset_url_rejects_quote_injection() {
+        // 引号闭合后能塞事件处理器
+        assert!(validate_asset_url("Logo", "https://x.com\"onmouseover=alert(1)").is_err());
     }
 
     #[test]

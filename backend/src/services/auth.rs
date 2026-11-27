@@ -14,7 +14,7 @@ use sqlx::SqlitePool;
 use crate::config::Config;
 use crate::error::{AppError, ErrorCode};
 use crate::models::{AdminUser, Session};
-use crate::repositories::sqlx_impl::{SqlxAdminRepository, SqlxSessionRepository};
+use crate::repositories::sqlx::{SqlxAdminRepository, SqlxSessionRepository};
 use crate::repositories::{AdminRepository, SessionRepository};
 use crate::services::crypto;
 
@@ -135,14 +135,10 @@ impl AuthService {
     /// 校验 token，返回对应管理员。
     ///
     /// 令牌不存在 → `20005`；会话过期 → `20002`。
+    ///
+    /// 两种情况对外都是 401 —— 区别只在错误码，不泄露额外信息。
     pub async fn authenticate(&self, token: &str) -> Result<AdminUser, AppError> {
-        let session_repo = SqlxSessionRepository::new(self.pool.clone());
-        let token_hash = crypto::token_digest(token);
-
-        let session = session_repo
-            .find_valid_session(&token_hash)
-            .await?
-            .ok_or_else(|| AppError::business(ErrorCode::TokenInvalid))?;
+        let session = self.lookup_session(&crypto::token_digest(token)).await?;
 
         let admin_repo = SqlxAdminRepository::new(self.pool.clone());
         let admin = admin_repo
@@ -153,6 +149,26 @@ impl AuthService {
         Ok(admin)
     }
 
+    /// 查会话并判定是否过期。
+    ///
+    /// 拆成两步的原因：契约把"会话过期"（`20002`）与"凭证无效"（`20005`）
+    /// 分成两个错误码，但 SQL 里带 `expires_at > ?` 过滤后两者都是 `None`，
+    /// 死码 `20002` 从没被用上。先按摘要查（不过滤），再由这里判过期。
+    async fn lookup_session(&self, token_hash: &str) -> Result<Session, AppError> {
+        let session_repo = SqlxSessionRepository::new(self.pool.clone());
+
+        let session = session_repo
+            .find_session_by_hash(token_hash)
+            .await?
+            .ok_or_else(|| AppError::business(ErrorCode::TokenInvalid))?;
+
+        if session.expires_at <= Utc::now() {
+            return Err(AppError::business(ErrorCode::SessionExpired));
+        }
+
+        Ok(session)
+    }
+
     /// 登出：删除会话行，旧 token 立即失效。
     pub async fn logout(&self, token_hash: &str) -> Result<(), AppError> {
         let session_repo = SqlxSessionRepository::new(self.pool.clone());
@@ -161,11 +177,7 @@ impl AuthService {
 
     /// 取当前会话信息（给 `/api/auth/me` 用）。
     pub async fn current_session(&self, token_hash: &str) -> Result<Session, AppError> {
-        let session_repo = SqlxSessionRepository::new(self.pool.clone());
-        session_repo
-            .find_valid_session(token_hash)
-            .await?
-            .ok_or_else(|| AppError::business(ErrorCode::TokenInvalid))
+        self.lookup_session(token_hash).await
     }
 
     /// 取会话对应的账号创建时间（给 `/api/auth/me` 用）。

@@ -25,6 +25,9 @@ pub const ALLOWED_IMAGE_TYPES: &[(&str, &str)] = &[
 ];
 
 /// 图片像素上限。防止解压炸弹（契约 §3.6.1）。
+///
+/// 由 `site_asset_storage::store_asset` 用**文件头声明的宽高**校验 ——
+/// 只读头部，不解码像素，服务端自身不会因恶意图片占用内存。
 pub const MAX_IMAGE_DIMENSION: u32 = 4096;
 
 /// 存储根目录下的素材子目录名。

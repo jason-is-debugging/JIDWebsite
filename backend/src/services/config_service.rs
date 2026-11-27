@@ -10,9 +10,9 @@ use crate::error::{AppError, ErrorCode};
 use crate::models::{
     ConfigStatus, HomeSettings, SiteConfig, SiteConfigContent, SocialLink,
 };
-use crate::repositories::sqlx_impl::SqlxSiteConfigRepository;
+use crate::repositories::sqlx::SqlxSiteConfigRepository;
 use crate::repositories::SiteConfigRepository;
-use crate::services::{crypto, validation};
+use crate::services::{crypto, url_check, validation};
 
 /// 站点配置业务。
 #[derive(Clone)]
@@ -301,13 +301,23 @@ pub fn validate_social_link(link: &SocialLink) -> Result<(), AppError> {
         }
     }
 
-    // email 类型允许 mailto: 或裸邮箱，其余必须是 http/https。
+    // email 类型允许 mailto: 或裸邮箱。
+    //
+    // 邮件地址单独判 —— `mailto:` 不是 URL 形态，裸邮箱更不是，
+    // 但两者都不会被浏览器当成可执行协议，所以照原样放行。
+    //
+    // 其余类型接受 http/https 绝对地址或站内绝对路径。
+    // 站内路径比外链更安全（不会把用户引到站外），但同样要挡掉
+    // 协议相对 URL（`//evil.com`）与目录穿越（`/../`）。
     let url = link.url.trim();
     let valid = match link.kind {
         crate::models::SocialLinkKind::Email => {
             url.starts_with("mailto:") || url.contains('@')
         }
-        _ => url.starts_with("http://") || url.starts_with("https://"),
+        _ => {
+            url_check::check_url("社交链接", url, url_check::UrlKind::Http).is_ok()
+                || url_check::check_url("社交链接", url, url_check::UrlKind::SitePath).is_ok()
+        }
     };
 
     if !valid {
@@ -471,6 +481,58 @@ mod tests {
     fn non_email_kind_rejects_mailto() {
         let links = vec![link("GitHub", SocialLinkKind::Github, "mailto:j@example.com")];
         assert!(validate_social_links(&links).is_err());
+    }
+
+    // ---- URL 绕过手法（审计实测放行的三类） ----
+
+    #[test]
+    fn social_link_rejects_empty_http_host() {
+        // `https://` 解析出来是个空 authority，浏览器行为不可预期
+        assert!(validate_social_link(&link("GitHub", SocialLinkKind::Github, "https://")).is_err());
+        assert!(validate_social_link(&link("GitHub", SocialLinkKind::Github, "http://")).is_err());
+    }
+
+    #[test]
+    fn social_link_rejects_quote_injection() {
+        // 闭合引号后能塞事件处理器
+        let l = link(
+            "GitHub",
+            SocialLinkKind::Github,
+            "https://x.com\"onmouseover=alert(1)",
+        );
+        assert!(validate_social_link(&l).is_err());
+    }
+
+    #[test]
+    fn social_link_rejects_whitespace_in_url() {
+        let l = link("GitHub", SocialLinkKind::Github, "https://x.com/a b");
+        assert!(validate_social_link(&l).is_err());
+    }
+
+    #[test]
+    fn social_link_accepts_normal_urls() {
+        assert!(validate_social_link(&link("GitHub", SocialLinkKind::Github, "https://github.com/x")).is_ok());
+        assert!(validate_social_link(&link("GitHub", SocialLinkKind::Github, "http://github.com/x")).is_ok());
+    }
+
+    #[test]
+    fn social_link_accepts_site_relative_path() {
+        // 站内绝对路径比外链更安全（不会把用户引到站外），照常放行
+        assert!(validate_social_link(&link("关于", SocialLinkKind::Custom, "/about")).is_ok());
+    }
+
+    #[test]
+    fn social_link_rejects_relative_path_with_traversal_or_protocol_relative() {
+        // 站内路径同样要挡住目录穿越与协议相对 URL
+        assert!(validate_social_link(&link("Bad", SocialLinkKind::Custom, "/../etc/passwd")).is_err());
+        assert!(validate_social_link(&link("Bad", SocialLinkKind::Custom, "//evil.com/x")).is_err());
+    }
+
+    #[test]
+    fn email_kind_still_accepts_mailto_and_bare_email() {
+        // 邮件地址不是 URL 形态，但不会被浏览器当成可执行协议 —— 保持可用
+        assert!(validate_social_link(&link("邮箱", SocialLinkKind::Email, "mailto:a@b.com")).is_ok());
+        assert!(validate_social_link(&link("邮箱", SocialLinkKind::Email, "a@b.com")).is_ok());
     }
 
     #[test]

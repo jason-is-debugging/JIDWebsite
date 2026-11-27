@@ -156,7 +156,7 @@ pub async fn serve(config: Config) -> Result<(), AppError> {
     // 启动时清理过期会话，避免表里堆垃圾。
     use crate::repositories::SessionRepository;
 
-    match crate::repositories::sqlx_impl::SqlxSessionRepository::new(pool.clone())
+    match crate::repositories::sqlx::SqlxSessionRepository::new(pool.clone())
         .purge_expired_sessions()
         .await
     {

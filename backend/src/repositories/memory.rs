@@ -202,6 +202,15 @@ impl SessionRepository for InMemorySessionRepository {
             .cloned())
     }
 
+    async fn find_session_by_hash(&self, token_hash: &str) -> AppResult<Option<Session>> {
+        let state = self.state.lock().expect("内存仓储锁不会中毒");
+        Ok(state
+            .sessions
+            .iter()
+            .find(|s| s.token_hash == token_hash)
+            .cloned())
+    }
+
     async fn delete_session(&self, token_hash: &str) -> AppResult<()> {
         let mut state = self.state.lock().expect("内存仓储锁不会中毒");
         state.sessions.retain(|s| s.token_hash != token_hash);

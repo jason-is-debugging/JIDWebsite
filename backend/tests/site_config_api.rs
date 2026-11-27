@@ -286,6 +286,134 @@ async fn save_draft_rejects_invalid_url() {
     assert!(resp.message().contains("Logo"));
 }
 
+/// 协议相对 URL 被拒 —— 浏览器会把它解析成站外地址。
+///
+/// `//evil.com/x.png` 在浏览器里解析成 `https://evil.com/x.png`，
+/// 后端放行等于把 Logo 换成站外内容。
+#[tokio::test]
+async fn save_draft_rejects_protocol_relative_logo_url() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    let resp = put_with_token(
+        &app,
+        "/api/admin/site-config",
+        &token,
+        &json!({"site_name": "JID", "logo_url": "//evil.com/x.png"}),
+    )
+    .await;
+
+    assert_eq!(resp.status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(resp.code(), 10003);
+}
+
+/// 含目录穿越的站内路径被拒。
+#[tokio::test]
+async fn save_draft_rejects_traversal_logo_url() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    for bad in [
+        "/../../etc/passwd",
+        "/api/site-assets/../../etc/passwd",
+        "/a/../b",
+    ] {
+        let resp = put_with_token(
+            &app,
+            "/api/admin/site-config",
+            &token,
+            &json!({"site_name": "JID", "logo_url": bad}),
+        )
+        .await;
+
+        assert_eq!(
+            resp.status,
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+            "目录穿越应当被拒：{bad}"
+        );
+        assert_eq!(resp.code(), 10003);
+    }
+}
+
+/// 服务端生成的素材路径与正常外链都放行。
+#[tokio::test]
+async fn save_draft_accepts_generated_asset_path_and_external_url() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    let resp = put_with_token(
+        &app,
+        "/api/admin/site-config",
+        &token,
+        &json!({
+            "site_name": "JID",
+            "logo_url": "/api/site-assets/2026/11/27/sa_0123456789abcdef.png",
+            "avatar_url": "https://example.com/a.png"
+        }),
+    )
+    .await;
+
+    assert_eq!(resp.status, axum::http::StatusCode::OK, "实际：{}", resp.message());
+}
+
+/// 社交链接里的空 host 与引号注入被拒。
+#[tokio::test]
+async fn save_draft_rejects_social_link_url_injection() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    for bad in [
+        "https://",
+        "http://",
+        "https://x.com\"onmouseover=alert(1)",
+        "https://x.com/a b",
+    ] {
+        let resp = put_with_token(
+            &app,
+            "/api/admin/site-config",
+            &token,
+            &json!({
+                "site_name": "JID",
+                "social_links": [
+                    {"name": "Bad", "kind": "github", "url": bad, "enabled": true, "sort_order": 1}
+                ]
+            }),
+        )
+        .await;
+
+        assert_eq!(
+            resp.status,
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+            "非法社交链接地址应当被拒：{bad}"
+        );
+        assert_eq!(resp.code(), 10003);
+    }
+}
+
+/// 正常的社交链接与邮件地址照常放行。
+#[tokio::test]
+async fn save_draft_accepts_valid_social_link_urls() {
+    let app = create_test_app().await;
+    let token = setup_admin(&app).await;
+
+    let resp = put_with_token(
+        &app,
+        "/api/admin/site-config",
+        &token,
+        &json!({
+            "site_name": "JID",
+            "social_links": [
+                {"name": "GitHub", "kind": "github", "url": "https://github.com/x", "enabled": true, "sort_order": 1},
+                {"name": "邮箱", "kind": "email", "url": "mailto:a@b.com", "enabled": true, "sort_order": 2},
+                {"name": "关于", "kind": "custom", "url": "/about", "enabled": true, "sort_order": 3}
+            ]
+        }),
+    )
+    .await;
+
+    assert_eq!(resp.status, axum::http::StatusCode::OK, "实际：{}", resp.message());
+}
+
 /// 邮箱格式非法返回 10003。
 #[tokio::test]
 async fn save_draft_rejects_invalid_email() {
