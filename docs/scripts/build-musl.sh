@@ -46,9 +46,19 @@ echo "  ✓ 工具链就绪"
 log "交叉编译（release, musl 静态）"
 # ---------------------------------------------------------------------------
 cd "$BACKEND"
+# 两个 --config 缺一不可：
+#
+# - `link-self-contained=no`：不让 rustc 塞自己那套 musl sysroot 的
+#   crt 对象与 libc.a。rustc 自带的 musl 版本较老，缺 `pread64`/`lstat64`
+#   等 SQLite 需要的符号；改由 zig 提供整套 musl。
+# - `target-feature=+crt-static`：走静态链接路径，产出不依赖任何 .so。
+#
+# zig-cc wrapper 会把 target 固定成 musl（见 wrapper 注释），所以最终产物
+# 是纯 musl 静态二进制，扔到 glibc 的 Debian 上也能跑。
 cargo build --release \
   --target x86_64-unknown-linux-musl \
-  --config "target.x86_64-unknown-linux-musl.linker=\"$SCRIPTS/zig-cc\""
+  --config "target.x86_64-unknown-linux-musl.linker=\"$SCRIPTS/zig-cc\"" \
+  --config "target.x86_64-unknown-linux-musl.rustflags=[\"-C\",\"link-self-contained=no\",\"-C\",\"target-feature=+crt-static\"]"
 
 BIN="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/jid-backend"
 [ -f "$BIN" ] || { echo "产物不存在：$BIN"; exit 1; }
@@ -59,15 +69,29 @@ log "验证静态链接"
 echo "--- 产物大小 ---"
 ls -lh "$BIN"
 
-echo "--- 动态依赖（应只有 libc/ld-musl，无 libsqlite3）---"
+echo "--- file 类型（应为 statically linked）---"
+file "$BIN"
+
+echo "--- 动态依赖（应为空：not a dynamic executable）---"
 ldd "$BIN" 2>&1 || true
 
-echo "--- 是否静态链接了 sqlite ---"
-if ldd "$BIN" 2>&1 | grep -qi sqlite; then
-  echo "  ✗ 仍动态链接 sqlite，产物不自包含"
+echo "--- 是否残留动态依赖 ---"
+if readelf -d "$BIN" 2>&1 | grep -qi "NEEDED"; then
+  echo "  ✗ 仍有动态依赖，产物不能在目标机直接跑"
+  readelf -d "$BIN" 2>&1 | grep -i "NEEDED"
   exit 1
 else
+  echo "  ✓ 无 NEEDED 条目，产物完全静态"
+fi
+
+echo "--- 是否静态链接了 sqlite ---"
+# 注意：不能用 `strings | grep -q` —— pipefail 下 grep -q 提前退出会让
+# strings 收到 SIGPIPE，整个管道的退出码变成非 0，误判为"没编进去"。
+if [ "$(strings "$BIN" 2>/dev/null | grep -c 'SQLite format 3')" -gt 0 ]; then
   echo "  ✓ sqlite 已静态编入，产物自包含"
+else
+  echo "  ✗ 未找到 sqlite 特征字符串，sqlite 可能没编进去"
+  exit 1
 fi
 
 # ---------------------------------------------------------------------------

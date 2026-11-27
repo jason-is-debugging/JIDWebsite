@@ -1,10 +1,36 @@
 #!/bin/sh
-# 同 zig-cc，但走 C++ 前端。cc-rs 传的 --target=<rust-target> zig 认不得，过滤掉。
+# 同 zig-cc，但走 C++ 前端。
+#
+# 同样三点：
+# 1. 必须显式传 `-target x86_64-linux-musl` —— 只设 ZIG_TARGET 环境变量时，
+#    zig 编译阶段仍会用宿主机 glibc 头文件。
+#    cc-rs 传的 GNU 风格 `--target=x86_64-unknown-linux-musl` 要翻译成三元组。
+# 2. rustc 最终链接那一轮不传 `--target`，要自己兜住。
+# 3. `-nostartfiles` —— 不让 zig 注入自己的 crt，
+#    否则与 rustc 传入的 musl crt 撞出 `duplicate symbol: _start`。
+
+ZIG_TARGET="x86_64-linux-musl"
+
 args=""
+target_set=no
 for a in "$@"; do
   case "$a" in
-    --target=x86_64-unknown-linux-musl) ;;
-    *) args="$args $a" ;;
+    --target=x86_64-unknown-linux-musl)
+      target_set=yes
+      args="$args -target $ZIG_TARGET"
+      ;;
+    --target=*|-target)
+      target_set=yes
+      args="$args $a"
+      ;;
+    *)
+      args="$args $a"
+      ;;
   esac
 done
-exec zig c++ $args
+
+if [ "$target_set" = no ]; then
+  args="-target $ZIG_TARGET $args"
+fi
+
+exec zig c++ -nostartfiles $args

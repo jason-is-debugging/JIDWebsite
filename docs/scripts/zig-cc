@@ -1,10 +1,57 @@
 #!/bin/sh
-# 过滤掉 cc-rs 传入的 --target=<rust-target>，zig 认不得这种 GNU 风格
+# zig cc wrapper —— 给 cc-rs / rustc 用
+#
+# 三个关键点：
+#
+# 1. **必须显式给 zig 传 `-target x86_64-linux-musl`**
+#    只设 `ZIG_TARGET` 环境变量是不够的 —— zig 的 cc 前端在**编译**阶段
+#    仍会用宿主机的 glibc 头文件（`__GLIBC__` 被定义、`pread64`/`lstat64` 等
+#    glibc 专有符号进入目标文件），只有命令行上的 `-target` 才会切到 musl 头文件。
+#    后果是链接 musl 目标时一堆 undefined symbol。
+#
+#    cc-rs 会传 GNU 风格的 `--target=x86_64-unknown-linux-musl`，
+#    zig 不认这种写法，要翻译成三元组。
+#
+# 2. **rustc 最终链接那一轮根本不传 `--target`**
+#    （只有 cc-rs 编译 C 时才有），所以 target 必须自己兜住，
+#    否则 `-lc` 会解析到宿主 glibc。
+#
+# 3. **`-nostartfiles`：不让 zig 注入自己的 crt**
+#    rustc 已经把 musl 的 `rcrt1.o` / `crti.o` / `crtbeginS.o` 传给链接器了
+#    （见 rustc 的 linker 参数）。zig 若再注入一套 musl crt，
+#    就会撞出 `duplicate symbol: _start` / `_start_c` / `_fini`。
+#    rustc 的参数里还带了 `-nostartfiles`，但那是给**宿主 cc driver** 用的，
+#    zig 不认这个 flag 语义，需要显式加。
+#
+# 效果：zig 负责 musl 头文件与 libc 实现，crt 由 rustc 提供，
+#      产物是纯 musl 静态二进制。
+
+ZIG_TARGET="x86_64-linux-musl"
+
 args=""
+target_set=no
 for a in "$@"; do
   case "$a" in
-    --target=x86_64-unknown-linux-musl) ;;
-    *) args="$args $a" ;;
+    --target=x86_64-unknown-linux-musl)
+      # 翻译成 zig 认得的三元组写法
+      target_set=yes
+      args="$args -target $ZIG_TARGET"
+      ;;
+    --target=*|-target)
+      # 调用方已给过 target，原样透传
+      target_set=yes
+      args="$args $a"
+      ;;
+    *)
+      args="$args $a"
+      ;;
   esac
 done
-exec zig cc $args
+
+# 调用方没指定 target 时，固定用 musl。
+if [ "$target_set" = no ]; then
+  args="-target $ZIG_TARGET $args"
+fi
+
+# 不注入 crt —— rustc 已经提供了。见文件头第 3 点。
+exec zig cc -nostartfiles $args

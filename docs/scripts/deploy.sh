@@ -103,6 +103,8 @@ log "6/9 写环境变量"
 # ---------------------------------------------------------------------------
 ssh_remote "set -e
   cat > ${REMOTE_ROOT}/.env <<EOF
+# 绝对路径的 SQLite 连接串必须是**三个**斜杠：sqlite:///opt/jid/data/jid.db
+# 两个斜杠会被解析成相对路径（opt/jid/data/jid.db），数据库就建错地方了。
 DATABASE_URL=sqlite://${REMOTE_ROOT}/data/jid.db
 APP_HOST=127.0.0.1
 APP_PORT=3000
