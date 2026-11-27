@@ -1,0 +1,32 @@
+# Rust
+/backend/target/
+**/*.rs.bk
+
+# Node
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.vite/
+*.local
+
+# 网盘数据与上传
+/storage/
+/backend/storage/
+
+# 环境与密钥
+.env
+.env.*
+!.env.example
+
+# 日志
+*.log
+
+# 编辑器与系统
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# 测试与覆盖率
+/backend/target/
+/frontend/coverage/
