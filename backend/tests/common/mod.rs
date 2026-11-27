@@ -7,7 +7,7 @@
 
 #![allow(dead_code)]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use axum::body::Body;
@@ -64,7 +64,7 @@ pub async fn create_test_app() -> TestApp {
 }
 
 /// 构造测试用的配置。
-fn test_config(db_path: &PathBuf) -> Config {
+fn test_config(db_path: &Path) -> Config {
     // 测试不依赖外部环境变量：先把两个必填项填上，再覆盖成测试专用值。
     std::env::set_var("DATABASE_URL", "sqlite::memory:");
     std::env::set_var("APP_ORIGIN", TEST_ORIGIN);

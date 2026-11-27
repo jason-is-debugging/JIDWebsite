@@ -47,6 +47,25 @@ mod tests {
     #[test]
     fn health_check_uses_shorter_timeout() {
         assert_eq!(HEALTH_TIMEOUT_SECS, 2);
+        // 健康检查卡住就等于服务不可用，所以它必须比普通接口更短。
         assert!(HEALTH_TIMEOUT_SECS < DEFAULT_TIMEOUT_SECS);
+    }
+
+    #[test]
+    fn health_path_resolves_to_health_timeout() {
+        let request = axum::http::Request::builder()
+            .uri("/api/health")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(resolve_timeout(&request), HEALTH_TIMEOUT_SECS);
+    }
+
+    #[test]
+    fn other_paths_resolve_to_default_timeout() {
+        let request = axum::http::Request::builder()
+            .uri("/api/site-config")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(resolve_timeout(&request), DEFAULT_TIMEOUT_SECS);
     }
 }

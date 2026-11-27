@@ -54,6 +54,8 @@ pub struct Config {
     pub static_dir: PathBuf,
     /// 存储根目录。站点素材放在 `storage/site/`。
     pub storage_dir: PathBuf,
+    /// 站点素材单文件大小上限（字节）。契约 §3.6.1。
+    pub site_asset_max_size: usize,
     /// JSON 请求体上限（字节）。
     pub max_body_bytes: usize,
     /// 普通接口超时（秒）。
@@ -92,6 +94,8 @@ impl Config {
             allowed_origins: parse_origins(&required("APP_ORIGIN", "站点对外地址")?)?,
             static_dir: PathBuf::from(env_or("STATIC_DIR", "./frontend/dist")),
             storage_dir: PathBuf::from(env_or("STORAGE_DIR", "./storage")),
+            // 契约 §五：站点素材单文件上限默认 5 MiB
+            site_asset_max_size: parse_or("SITE_ASSET_MAX_SIZE", 5 * 1024 * 1024usize)?,
             // 契约 §四：JSON 请求体上限 1 MiB
             max_body_bytes: parse_or("MAX_BODY_BYTES", 1024 * 1024usize)?,
             request_timeout_secs: parse_or("REQUEST_TIMEOUT_SECS", 15u64)?,

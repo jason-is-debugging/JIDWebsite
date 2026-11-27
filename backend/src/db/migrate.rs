@@ -104,4 +104,46 @@ mod tests {
         // 有 .down.sql 才可回滚
         assert!(migrator.migrations[0].migration_type.is_reversible());
     }
+
+    #[test]
+    fn site_config_columns_use_contract_length_limits() {
+        // 契约 §1.9 / §2.3：slogan ≤ 60、seo_description ≤ 160。
+        // 表结构的长度必须与校验阈值一致，否则数据库会先于应用层报错。
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("migrations");
+
+        for dialect in ["postgres", "sqlite"] {
+            let ddl = std::fs::read_to_string(root.join(dialect).join("0001_init.up.sql")).unwrap();
+
+            assert!(
+                ddl.contains("slogan           VARCHAR(60)"),
+                "{dialect} 迁移的 slogan 长度应当是 VARCHAR(60)"
+            );
+            assert!(
+                ddl.contains("seo_description  VARCHAR(160)"),
+                "{dialect} 迁移的 seo_description 长度应当是 VARCHAR(160)"
+            );
+        }
+    }
+
+    #[test]
+    fn admin_account_has_a_single_row_guarantee() {
+        // "管理员只有一个，且只能建一次"必须在数据库层有保证：
+        // 只靠 UNIQUE(username) 挡不住并发下不同用户名的多个插入。
+        // 做法是常量列 singleton + 唯一索引，等价于"这张表最多一行"。
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("migrations");
+
+        for dialect in ["postgres", "sqlite"] {
+            let ddl =
+                std::fs::read_to_string(root.join(dialect).join("0002_single_admin.up.sql")).unwrap();
+
+            assert!(
+                ddl.contains("ADD COLUMN singleton"),
+                "{dialect} 迁移缺少 singleton 列"
+            );
+            assert!(
+                ddl.contains("CREATE UNIQUE INDEX uq_admin_account_singleton"),
+                "{dialect} 迁移缺少 singleton 唯一索引"
+            );
+        }
+    }
 }

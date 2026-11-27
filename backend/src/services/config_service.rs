@@ -479,8 +479,7 @@ mod tests {
         let err = validate_content(&content).unwrap_err();
         assert!(
             err.to_string().contains("最多 60 字符"),
-            "期望 Slogan 上限为 60，实际错误：{}",
-            err.to_string()
+            "期望 Slogan 上限为 60，实际错误：{err}"
         );
     }
 
@@ -505,8 +504,7 @@ mod tests {
         let err = validate_content(&content).unwrap_err();
         assert!(
             err.to_string().contains("最多 160 字符"),
-            "期望 SEO 描述上限为 160，实际错误：{}",
-            err.to_string()
+            "期望 SEO 描述上限为 160，实际错误：{err}"
         );
     }
 

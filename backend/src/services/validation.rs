@@ -22,7 +22,7 @@ pub const PASSWORD_MAX_LEN: usize = 72;
 pub fn validate_username(username: &str) -> Result<(), AppError> {
     let len = username.chars().count();
 
-    if len < USERNAME_MIN_LEN || len > USERNAME_MAX_LEN {
+    if !(USERNAME_MIN_LEN..=USERNAME_MAX_LEN).contains(&len) {
         return Err(AppError::business_with(
             ErrorCode::ValidationFailed,
             format!("用户名长度必须在 {USERNAME_MIN_LEN}~{USERNAME_MAX_LEN} 之间"),

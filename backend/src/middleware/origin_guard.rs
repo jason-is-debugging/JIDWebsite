@@ -44,21 +44,18 @@ pub fn is_write_method(method: &Method) -> bool {
 /// `Origin` 优先；没有 `Origin` 时退回 `Referer`（部分老浏览器不带 Origin）。
 /// 两者都没有时拒绝。
 pub fn is_origin_allowed(headers: &HeaderMap, allowed_origins: &[String]) -> bool {
-    let candidates: Vec<&str> = allowed_origins
-        .iter()
-        .map(|o| o.trim_end_matches('/'))
-        .collect();
-
     if let Some(origin) = headers.get("origin").and_then(|v| v.to_str().ok()) {
-        let origin = origin.trim_end_matches('/');
-        return candidates.iter().any(|allowed| *allowed == origin);
+        return allowed_origins
+            .iter()
+            .any(|allowed| allowed.trim_end_matches('/') == origin.trim_end_matches('/'));
     }
 
     if let Some(referer) = headers.get("referer").and_then(|v| v.to_str().ok()) {
         // Referer 是完整 URL，取它的 origin 部分再比。
         if let Some(origin) = extract_origin(referer) {
-            let origin = origin.trim_end_matches('/');
-            return candidates.iter().any(|allowed| *allowed == origin);
+            return allowed_origins
+                .iter()
+                .any(|allowed| allowed.trim_end_matches('/') == origin.trim_end_matches('/'));
         }
     }
 
