@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from 'vue'
-import type { HLJSApi } from 'highlight.js'
 import MermaidBlock from './MermaidBlock.vue'
 import { renderMarkdown, stripMermaidBlocks } from './markdownPipeline'
+import { highlightCode } from './highlighter'
 import type { HeadingAnchor, MarkdownRenderOptions } from '@/types/markdown'
 
 /**
@@ -39,16 +39,6 @@ const mermaidBlocks = ref<{ index: number; source: string }[]>([])
 /** 容器元素，用于注入代码块复制按钮 */
 const rootRef = ref<HTMLElement | null>(null)
 
-/** 异步高亮器，动态 import 避免首屏加载 hljs 全部语言 */
-let highlighterPromise: Promise<HLJSApi> | null = null
-
-function loadHighlighter(): Promise<HLJSApi> {
-  if (!highlighterPromise) {
-    highlighterPromise = import('highlight.js').then((mod) => mod.default)
-  }
-  return highlighterPromise
-}
-
 /**
  * 给代码块加复制按钮
  * 高亮异步完成后再执行，DOM 已就绪
@@ -60,29 +50,18 @@ async function enhanceCodeBlocks(): Promise<void> {
   const pres = Array.from(root.querySelectorAll('pre'))
   if (pres.length === 0) return
 
-  let hljs: HLJSApi | null = null
-  try {
-    hljs = await loadHighlighter()
-  } catch {
-    // 高亮失败不影响代码显示，只是不做语法着色
-  }
-
   for (const pre of pres) {
     const code = pre.querySelector('code')
     if (!code) continue
 
-    if (hljs) {
-      try {
-        const language = Array.from(code.classList)
-          .find((cls) => cls.startsWith('language-'))
-          ?.replace('language-', '')
-        const highlighted = language && hljs.getLanguage(language)
-          ? hljs.highlight(code.textContent ?? '', { language })
-          : hljs.highlightAuto(code.textContent ?? '')
-        code.innerHTML = highlighted.value
-      } catch {
-        // 高亮某个块失败时保留原文
-      }
+    // 按语言注册的高亮器 —— 没有语言标识或未注册的语言不着色，
+    // 不 fallback 到 highlightAuto（那会加载全部语言，实测 +26.6MB heap）
+    const language = Array.from(code.classList)
+      .find((cls) => cls.startsWith('language-'))
+      ?.replace('language-', '')
+    const highlighted = await highlightCode(code.textContent ?? '', language)
+    if (highlighted !== null) {
+      code.innerHTML = highlighted
     }
 
     // 复制按钮

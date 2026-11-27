@@ -1,13 +1,11 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import 'element-plus/dist/index.css'
 
 import App from '@/App.vue'
 import { router } from '@/router'
 import { setRedirectImplementation, setTokenProvider } from '@/api/token'
 import { useSessionStore } from '@/stores/session'
+import { setupElementPlus } from '@/plugins/element-plus'
 
 import '@/styles/tokens.css'
 import '@/styles/reset.css'
@@ -20,7 +18,8 @@ const pinia = createPinia()
 
 app.use(pinia)
 app.use(router)
-app.use(ElementPlus, { locale: zhCn })
+// 按需注册 Element Plus 组件 —— 不用 app.use(ElementPlus) 整包引入
+setupElementPlus(app)
 
 /**
  * 把会话 token 注入 api 层

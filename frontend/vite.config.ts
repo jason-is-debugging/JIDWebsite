@@ -28,18 +28,19 @@ export default defineConfig({
     },
   },
 
-  build: {
-    target: 'es2022',
-    chunkSizeWarningLimit: 900,
-    rollupOptions: {
-      output: {
-        // 手动分包：把不常变的第三方依赖与业务代码分开，便于缓存
-        manualChunks: {
-          'vendor-vue': ['vue', 'vue-router', 'pinia'],
-          'vendor-element': ['element-plus'],
-          'vendor-markdown': ['markdown-it', 'dompurify'],
+    build: {
+      target: 'es2022',
+      chunkSizeWarningLimit: 900,
+      rollupOptions: {
+        output: {
+          // 手动分包：把不常变的第三方依赖与业务代码分开，便于缓存
+          manualChunks: {
+            'vendor-vue': ['vue', 'vue-router', 'pinia'],
+            // Element Plus 走按需引入（src/plugins/element-plus.ts），
+            // 不在这里整包分块 —— 否则会把所有组件都打进首屏
+            'vendor-markdown': ['markdown-it', 'dompurify'],
+          },
         },
       },
     },
-  },
 })
