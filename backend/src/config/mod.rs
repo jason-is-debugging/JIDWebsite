@@ -13,7 +13,10 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 pub enum ConfigError {
     #[error("配置错误：缺少必需的环境变量 {name}（{desc}）")]
-    Missing { name: &'static str, desc: &'static str },
+    Missing {
+        name: &'static str,
+        desc: &'static str,
+    },
     #[error("配置错误：环境变量 {name} 的值 {value:?} 非法：{reason}")]
     Invalid {
         name: &'static str,
@@ -136,7 +139,10 @@ impl BootstrapAdmin {
 
         match (username, password) {
             (None, None) => Ok(None),
-            (Some(u), Some(p)) => Ok(Some(Self { username: u, password: p })),
+            (Some(u), Some(p)) => Ok(Some(Self {
+                username: u,
+                password: p,
+            })),
             (Some(_), None) => Err(ConfigError::Missing {
                 name: "ADMIN_PASSWORD",
                 desc: "环境变量初始化需要同时设置 ADMIN_USERNAME 与 ADMIN_PASSWORD",
@@ -298,12 +304,10 @@ mod tests {
 
     #[test]
     fn bootstrap_admin_is_kept_when_both_set() {
-        let admin = BootstrapAdmin::from_parts(
-            Some("root".to_string()),
-            Some("abcd1234efgh".to_string()),
-        )
-        .unwrap()
-        .expect("两个都设置时应有值");
+        let admin =
+            BootstrapAdmin::from_parts(Some("root".to_string()), Some("abcd1234efgh".to_string()))
+                .unwrap()
+                .expect("两个都设置时应有值");
 
         assert_eq!(admin.username, "root");
         assert_eq!(admin.password, "abcd1234efgh");
@@ -325,7 +329,13 @@ mod tests {
     #[test]
     fn invalid_host_is_rejected() {
         let err = parse_host("not-an-ip").unwrap_err();
-        assert!(matches!(err, ConfigError::Invalid { name: "APP_HOST", .. }));
+        assert!(matches!(
+            err,
+            ConfigError::Invalid {
+                name: "APP_HOST",
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -355,6 +365,12 @@ mod tests {
     #[test]
     fn parse_origins_rejects_empty_list() {
         let err = parse_origins(" , ").unwrap_err();
-        assert!(matches!(err, ConfigError::Invalid { name: "APP_ORIGIN", .. }));
+        assert!(matches!(
+            err,
+            ConfigError::Invalid {
+                name: "APP_ORIGIN",
+                ..
+            }
+        ));
     }
 }

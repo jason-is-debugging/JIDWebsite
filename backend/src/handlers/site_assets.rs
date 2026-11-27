@@ -88,7 +88,10 @@ async fn save_upload(
     let now = chrono::Utc::now();
     let rel_dir = format!("{:04}/{:02}/{}", now.year(), now.month(), now.day());
 
-    let root = state.config().storage_dir.join(site_asset::SITE_ASSET_SUBDIR);
+    let root = state
+        .config()
+        .storage_dir
+        .join(site_asset::SITE_ASSET_SUBDIR);
     let dir = root.join(&rel_dir);
 
     tokio::fs::create_dir_all(&dir).await.map_err(|e| {
@@ -151,7 +154,10 @@ pub async fn read_asset(
     State(state): State<AppState>,
     Path(path): Path<String>,
 ) -> Result<Response, AppError> {
-    let root = state.config().storage_dir.join(site_asset::SITE_ASSET_SUBDIR);
+    let root = state
+        .config()
+        .storage_dir
+        .join(site_asset::SITE_ASSET_SUBDIR);
 
     // 1. 规范化路径段（消解 `.`、拒绝 `..`、校验结构）。
     let segments = site_asset::normalize_asset_path(&path)?;

@@ -10,8 +10,7 @@ use crate::response::ApiResponse;
 use crate::state::AppState;
 
 /// 服务启动时刻，用于算 uptime。
-static START_TIME: std::sync::LazyLock<DateTime<Utc>> =
-    std::sync::LazyLock::new(Utc::now);
+static START_TIME: std::sync::LazyLock<DateTime<Utc>> = std::sync::LazyLock::new(Utc::now);
 
 /// 健康检查响应。
 #[derive(Debug, Serialize)]

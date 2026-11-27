@@ -198,7 +198,9 @@ mod social_link_id_tests {
         let suffix = &id[3..];
         assert_eq!(suffix.len(), 16);
         assert!(
-            suffix.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
+            suffix
+                .chars()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
             "后缀应当是小写十六进制：{suffix}"
         );
     }

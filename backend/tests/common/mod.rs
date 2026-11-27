@@ -45,18 +45,11 @@ pub struct TestApp {
 /// 所以测试之间不会互相污染。
 pub async fn create_test_app() -> TestApp {
     let seq = DB_COUNTER.fetch_add(1, Ordering::SeqCst);
-    let db_path = std::env::temp_dir().join(format!(
-        "jid-test-{}-{}.db",
-        std::process::id(),
-        seq
-    ));
+    let db_path = std::env::temp_dir().join(format!("jid-test-{}-{}.db", std::process::id(), seq));
     let _ = std::fs::remove_file(&db_path);
 
-    let storage_dir = std::env::temp_dir().join(format!(
-        "jid-test-storage-{}-{}",
-        std::process::id(),
-        seq
-    ));
+    let storage_dir =
+        std::env::temp_dir().join(format!("jid-test-storage-{}-{}", std::process::id(), seq));
     let _ = std::fs::remove_dir_all(&storage_dir);
 
     let config = test_config(&db_path, &storage_dir);
@@ -360,9 +353,7 @@ pub async fn post_with_token_and_origin(
         builder = builder.header("origin", o);
     }
 
-    let request = builder
-        .body(Body::empty())
-        .expect("请求应当能构造");
+    let request = builder.body(Body::empty()).expect("请求应当能构造");
 
     send(app, request).await
 }
@@ -410,9 +401,7 @@ pub async fn delete_with_token_and_origin(
         builder = builder.header("origin", o);
     }
 
-    let request = builder
-        .body(Body::empty())
-        .expect("请求应当能构造");
+    let request = builder.body(Body::empty()).expect("请求应当能构造");
 
     send(app, request).await
 }
@@ -484,10 +473,8 @@ pub async fn post_multipart(
     let mut body: Vec<u8> = Vec::new();
     body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
     body.extend_from_slice(
-        format!(
-            "Content-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\n"
-        )
-        .as_bytes(),
+        format!("Content-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\n")
+            .as_bytes(),
     );
     body.extend_from_slice(format!("Content-Type: {content_type}\r\n\r\n").as_bytes());
     body.extend_from_slice(content);
@@ -507,9 +494,7 @@ pub async fn post_multipart(
         builder = builder.header("authorization", format!("Bearer {t}"));
     }
 
-    let request = builder
-        .body(Body::from(body))
-        .expect("请求应当能构造");
+    let request = builder.body(Body::from(body)).expect("请求应当能构造");
 
     send(app, request).await
 }
@@ -565,7 +550,7 @@ pub fn png_with_dimensions(width: u32, height: u32) -> Vec<u8> {
     out.extend_from_slice(&height.to_be_bytes()); // 高
     out.extend_from_slice(&[0x08, 0x06, 0x00, 0x00, 0x00]); // 位深/颜色类型等
     out.extend_from_slice(&[0x1F, 0x15, 0xC4, 0x89]); // CRC（不校验，仅占位）
-    // IEND
+                                                      // IEND
     out.extend_from_slice(&[0x00, 0x00, 0x00, 0x00]);
     out.extend_from_slice(b"IEND");
     out.extend_from_slice(&[0xAE, 0x42, 0x60, 0x82]);

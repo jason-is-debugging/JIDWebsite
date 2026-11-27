@@ -287,9 +287,10 @@ mod tests {
 
     #[test]
     fn social_link_enabled_defaults_to_true() {
-        let link: SocialLink =
-            serde_json::from_str(r#"{"name":"GitHub","kind":"github","url":"https://github.com/j"}"#)
-                .expect("反序列化应当成功");
+        let link: SocialLink = serde_json::from_str(
+            r#"{"name":"GitHub","kind":"github","url":"https://github.com/j"}"#,
+        )
+        .expect("反序列化应当成功");
         assert!(link.enabled);
         assert_eq!(link.sort_order, 0);
         assert_eq!(link.kind, SocialLinkKind::Github);
@@ -302,4 +303,5 @@ mod tests {
         assert_eq!(content.site_name, "JID");
         assert!(content.logo_url.is_none());
         assert!(content.social_links.is_empty());
-    }}
+    }
+}

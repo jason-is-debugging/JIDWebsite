@@ -42,7 +42,9 @@ pub async fn handle(mut request: Request, next: Next) -> Response {
         .map(str::to_string);
 
     let request_id = resolve_request_id(incoming.as_deref());
-    request.extensions_mut().insert(RequestId(request_id.clone()));
+    request
+        .extensions_mut()
+        .insert(RequestId(request_id.clone()));
 
     let mut response = next.run(request).await;
 
@@ -55,7 +57,10 @@ pub async fn handle(mut request: Request, next: Next) -> Response {
 
 /// 从请求扩展中取出请求 ID。
 pub fn extract_request_id(request: &Request) -> Option<&str> {
-    request.extensions().get::<RequestId>().map(|id| id.0.as_str())
+    request
+        .extensions()
+        .get::<RequestId>()
+        .map(|id| id.0.as_str())
 }
 
 #[cfg(test)]

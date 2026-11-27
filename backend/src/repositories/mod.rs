@@ -32,17 +32,17 @@ pub trait AdminRepository: Send + Sync {
     /// 创建管理员。
     ///
     /// 返回 `None` 表示用户名冲突（由数据库唯一约束兜底，并发下也可靠）。
-    async fn create_admin(&self, username: &str, password_hash: &str) -> AppResult<Option<AdminUser>>;
+    async fn create_admin(
+        &self,
+        username: &str,
+        password_hash: &str,
+    ) -> AppResult<Option<AdminUser>>;
 
     /// 统计某用户名在 `since` 之后的失败次数。
     async fn count_failed_attempts(&self, username: &str, since: DateTime<Utc>) -> AppResult<i64>;
 
     /// 统计某 IP 在 `since` 之后的失败次数。
-    async fn count_failed_attempts_by_ip(
-        &self,
-        ip: &str,
-        since: DateTime<Utc>,
-    ) -> AppResult<i64>;
+    async fn count_failed_attempts_by_ip(&self, ip: &str, since: DateTime<Utc>) -> AppResult<i64>;
 
     /// 记录一次登录失败。
     async fn record_login_failure(

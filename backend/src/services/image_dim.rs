@@ -203,8 +203,7 @@ fn probe_jpeg(bytes: &[u8]) -> Option<Dimensions> {
 fn is_sof_marker(marker: u8) -> bool {
     matches!(
         marker,
-        0xC0 | 0xC1 | 0xC2 | 0xC3 | 0xC5 | 0xC6 | 0xC7 | 0xC9 | 0xCA | 0xCB | 0xCD | 0xCE
-            | 0xCF
+        0xC0 | 0xC1 | 0xC2 | 0xC3 | 0xC5 | 0xC6 | 0xC7 | 0xC9 | 0xCA | 0xCB | 0xCD | 0xCE | 0xCF
     )
 }
 
@@ -270,7 +269,7 @@ mod tests {
         bytes.extend_from_slice(b"VP8L");
         bytes.extend_from_slice(&[0, 0, 0, 0]); // 帧大小
         bytes.push(0x2F); // 签名
-                                        // 宽 - 1 = 63，高 - 1 = 127
+                          // 宽 - 1 = 63，高 - 1 = 127
         let packed = 63u32 | (127u32 << 14);
         bytes.extend_from_slice(&packed.to_le_bytes());
 

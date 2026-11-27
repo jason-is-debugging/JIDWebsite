@@ -313,7 +313,9 @@ async fn upload_without_origin_is_rejected() {
     let boundary = "----jidtestboundary1234";
     let mut body: Vec<u8> = Vec::new();
     body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
-    body.extend_from_slice(b"Content-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\n");
+    body.extend_from_slice(
+        b"Content-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\n",
+    );
     body.extend_from_slice(b"Content-Type: image/png\r\n\r\n");
     body.extend_from_slice(&tiny_png());
     body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
@@ -374,10 +376,7 @@ async fn oversized_upload_is_rejected_and_cleaned_up() {
     // 不该留下半截文件
     let site_root = app.storage_dir.join("site");
     if site_root.exists() {
-        assert!(
-            count_files(&site_root) == 0,
-            "上传失败后不该留下文件"
-        );
+        assert!(count_files(&site_root) == 0, "上传失败后不该留下文件");
     }
 }
 
@@ -420,7 +419,10 @@ async fn upload_returns_real_pixel_dimensions() {
 
     assert_eq!(resp.status, axum::http::StatusCode::OK);
     assert_eq!(resp.data().get("width").and_then(|v| v.as_i64()), Some(512));
-    assert_eq!(resp.data().get("height").and_then(|v| v.as_i64()), Some(256));
+    assert_eq!(
+        resp.data().get("height").and_then(|v| v.as_i64()),
+        Some(256)
+    );
 }
 
 /// 1×1 的最小 PNG 也能报出宽高。
@@ -526,5 +528,8 @@ async fn dimensions_exactly_at_limit_are_accepted() {
     .await;
 
     assert_eq!(resp.status, axum::http::StatusCode::OK);
-    assert_eq!(resp.data().get("width").and_then(|v| v.as_i64()), Some(4096));
+    assert_eq!(
+        resp.data().get("width").and_then(|v| v.as_i64()),
+        Some(4096)
+    );
 }

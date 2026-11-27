@@ -18,10 +18,16 @@ pub mod routes;
 pub mod db;
 pub mod state;
 
+/// 运维命令行工具的共享逻辑。
+///
+/// 只有 `reset-admin` 这个 bin 用得到，但逻辑放在 lib 里才能写单测
+/// （bin 里的代码没法被集成测试引用）。
+pub mod admin_ops;
+
 use std::net::SocketAddr;
 
-use axum::Router;
 use axum::response::IntoResponse;
+use axum::Router;
 use tower_http::trace::TraceLayer;
 
 use crate::config::Config;
@@ -119,7 +125,9 @@ fn cors_layer(config: &Config) -> tower_http::cors::CorsLayer {
     }
 
     let allow_origin = match parsed.len() {
-        0 => AllowOrigin::exact(axum::http::HeaderValue::from_static("http://localhost:5173")),
+        0 => AllowOrigin::exact(axum::http::HeaderValue::from_static(
+            "http://localhost:5173",
+        )),
         1 => AllowOrigin::exact(parsed.remove(0)),
         _ => AllowOrigin::list(parsed),
     };
@@ -196,9 +204,9 @@ pub async fn serve(config: Config) -> Result<(), AppError> {
 ///
 /// 失败不影响启动 —— 清理垃圾是尽力而为的事，不该让站点起不来。
 async fn cleanup_stale_uploads(config: &Config) {
-    use chrono::Datelike;
     use crate::services::site_asset;
     use crate::services::site_asset_storage;
+    use chrono::Datelike;
 
     let now = chrono::Utc::now();
     let rel_dir = format!("{:04}/{:02}/{:02}", now.year(), now.month(), now.day());

@@ -24,7 +24,10 @@ pub fn api_router(state: AppState) -> Router {
         .route("/auth/login", post(handlers::auth::login))
         .route("/site-config", get(handlers::site_config::get_published))
         // 站点素材读取：公开，且是全站唯一成功响应不是 JSON 包装的接口
-        .route("/site-assets/{*path}", get(handlers::site_assets::read_asset));
+        .route(
+            "/site-assets/{*path}",
+            get(handlers::site_assets::read_asset),
+        );
 
     // 后台接口：需管理员
     let admin = Router::new()
@@ -53,10 +56,7 @@ pub fn api_router(state: AppState) -> Router {
     // 真正的素材大小上限由 `SITE_ASSET_MAX_SIZE` 在流式落盘时判断 ——
     // 这里只保证解析器不会先把请求掐掉。
     let site_asset_upload = Router::new()
-        .route(
-            "/admin/site-assets",
-            post(handlers::site_assets::upload),
-        )
+        .route("/admin/site-assets", post(handlers::site_assets::upload))
         .layer(axum::extract::DefaultBodyLimit::max(
             middleware::body_limit::MULTIPART_MAX_BODY_BYTES,
         ))

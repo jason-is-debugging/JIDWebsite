@@ -34,9 +34,7 @@ pub async fn handle(request: Request, next: Next) -> Response {
 
     // 响应头带上耗时，前端与运维都能直接看到。
     if let Ok(value) = axum::http::HeaderValue::from_str(&duration_ms.to_string()) {
-        response
-            .headers_mut()
-            .insert("x-response-time-ms", value);
+        response.headers_mut().insert("x-response-time-ms", value);
     }
 
     // tracing 的 level 必须是编译期常量，所以这里分三路写。

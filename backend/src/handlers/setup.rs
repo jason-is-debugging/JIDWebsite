@@ -3,9 +3,9 @@
 //! 初始化只能做一次，已初始化时返回 `70001` 且不修改任何数据。
 
 use axum::extract::State;
-use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use axum::Json;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, ErrorCode};
@@ -70,16 +70,15 @@ pub async fn create_admin(
         expires_at: result.expires_at,
     };
 
-    let mut response = (
-        StatusCode::CREATED,
-        ApiResponse::ok(data),
-    )
-        .into_response();
+    let mut response = (StatusCode::CREATED, ApiResponse::ok(data)).into_response();
 
     // 同时下发 Cookie，让前端刷新页面后仍是登录态。
-    let cookie = crate::handlers::auth::session_cookie(&result.token, state.config().session_max_age());
+    let cookie =
+        crate::handlers::auth::session_cookie(&result.token, state.config().session_max_age());
     if let Ok(value) = axum::http::HeaderValue::from_str(&cookie) {
-        response.headers_mut().insert(axum::http::header::SET_COOKIE, value);
+        response
+            .headers_mut()
+            .insert(axum::http::header::SET_COOKIE, value);
     }
 
     Ok(response)

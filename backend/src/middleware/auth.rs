@@ -31,7 +31,9 @@ pub fn extract_token(request: &Request) -> Option<String> {
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
     {
-        let bearer = auth.strip_prefix("Bearer ").or_else(|| auth.strip_prefix("bearer "));
+        let bearer = auth
+            .strip_prefix("Bearer ")
+            .or_else(|| auth.strip_prefix("bearer "));
         if let Some(token) = bearer {
             let trimmed = token.trim();
             if !trimmed.is_empty() {
@@ -74,10 +76,7 @@ pub async fn handle(
     let token = extract_token_from_parts(&parts)
         .ok_or_else(|| AppError::business(ErrorCode::Unauthenticated))?;
 
-    let admin = state
-        .auth_service()
-        .authenticate(&token)
-        .await?;
+    let admin = state.auth_service().authenticate(&token).await?;
 
     let mut parts = parts;
     parts.extensions.insert(CurrentAdmin {
@@ -96,7 +95,9 @@ fn extract_token_from_parts(parts: &Parts) -> Option<String> {
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
     {
-        let bearer = auth.strip_prefix("Bearer ").or_else(|| auth.strip_prefix("bearer "));
+        let bearer = auth
+            .strip_prefix("Bearer ")
+            .or_else(|| auth.strip_prefix("bearer "));
         if let Some(token) = bearer {
             let trimmed = token.trim();
             if !trimmed.is_empty() {
@@ -137,7 +138,10 @@ mod tests {
     #[test]
     fn parses_target_cookie() {
         let header = "other=1; jid_session=abc123; another=2";
-        assert_eq!(parse_cookie(header, "jid_session"), Some("abc123".to_string()));
+        assert_eq!(
+            parse_cookie(header, "jid_session"),
+            Some("abc123".to_string())
+        );
     }
 
     #[test]

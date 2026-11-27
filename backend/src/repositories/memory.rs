@@ -10,8 +10,8 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::Mutex;
 
 use crate::error::AppResult;
 use crate::models::{
@@ -72,7 +72,11 @@ impl AdminRepository for InMemoryAdminRepository {
         Ok(!state.admins.is_empty())
     }
 
-    async fn create_admin(&self, username: &str, password_hash: &str) -> AppResult<Option<AdminUser>> {
+    async fn create_admin(
+        &self,
+        username: &str,
+        password_hash: &str,
+    ) -> AppResult<Option<AdminUser>> {
         let mut state = self.state.lock().expect("内存仓储锁不会中毒");
 
         // 模拟数据库唯一约束：用户名重复直接失败。
@@ -99,11 +103,7 @@ impl AdminRepository for InMemoryAdminRepository {
             .count() as i64)
     }
 
-    async fn count_failed_attempts_by_ip(
-        &self,
-        ip: &str,
-        since: DateTime<Utc>,
-    ) -> AppResult<i64> {
+    async fn count_failed_attempts_by_ip(&self, ip: &str, since: DateTime<Utc>) -> AppResult<i64> {
         let state = self.state.lock().expect("内存仓储锁不会中毒");
         Ok(state
             .login_attempts
@@ -119,12 +119,9 @@ impl AdminRepository for InMemoryAdminRepository {
         succeeded: bool,
     ) -> AppResult<()> {
         let mut state = self.state.lock().expect("内存仓储锁不会中毒");
-        state.login_attempts.push((
-            username.to_string(),
-            ip.to_string(),
-            succeeded,
-            Utc::now(),
-        ));
+        state
+            .login_attempts
+            .push((username.to_string(), ip.to_string(), succeeded, Utc::now()));
         Ok(())
     }
 

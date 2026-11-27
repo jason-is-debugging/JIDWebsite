@@ -189,7 +189,11 @@ impl AdminRepository for SqlxAdminRepository {
         Ok(row_i64(&row, "cnt")? > 0)
     }
 
-    async fn create_admin(&self, username: &str, password_hash: &str) -> AppResult<Option<AdminUser>> {
+    async fn create_admin(
+        &self,
+        username: &str,
+        password_hash: &str,
+    ) -> AppResult<Option<AdminUser>> {
         let now = crate::db::time::format_timestamp(Utc::now());
 
         // 用 RETURNING 拿自增 ID：SQLite 3.35+ 支持 RETURNING。
@@ -236,11 +240,7 @@ impl AdminRepository for SqlxAdminRepository {
         Ok(row_i64(&row, "cnt")?)
     }
 
-    async fn count_failed_attempts_by_ip(
-        &self,
-        ip: &str,
-        since: DateTime<Utc>,
-    ) -> AppResult<i64> {
+    async fn count_failed_attempts_by_ip(&self, ip: &str, since: DateTime<Utc>) -> AppResult<i64> {
         let row = sqlx::query(
             "SELECT COUNT(*) AS cnt FROM login_attempt \
              WHERE ip_address = ? AND succeeded = FALSE AND created_at >= ?",

@@ -452,14 +452,8 @@ mod tests {
 
     #[test]
     fn mime_is_derived_from_extension() {
-        assert_eq!(
-            mime_for_path(Path::new("a/b/sa_x.png")),
-            Some("image/png")
-        );
-        assert_eq!(
-            mime_for_path(Path::new("a/b/sa_x.PNG")),
-            Some("image/png")
-        );
+        assert_eq!(mime_for_path(Path::new("a/b/sa_x.png")), Some("image/png"));
+        assert_eq!(mime_for_path(Path::new("a/b/sa_x.PNG")), Some("image/png"));
         assert_eq!(mime_for_path(Path::new("a/b/sa_x.txt")), None);
         assert_eq!(mime_for_path(Path::new("a/b/sa_x")), None);
     }

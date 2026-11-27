@@ -2,8 +2,8 @@
 
 use axum::extract::{Extension, State};
 use axum::http::StatusCode;
-use axum::Json;
 use axum::response::{IntoResponse, Response};
+use axum::Json;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, ErrorCode};
@@ -100,7 +100,9 @@ pub async fn login(
 
     let cookie = session_cookie(&result.token, state.config().session_max_age());
     if let Ok(value) = axum::http::HeaderValue::from_str(&cookie) {
-        response.headers_mut().insert(axum::http::header::SET_COOKIE, value);
+        response
+            .headers_mut()
+            .insert(axum::http::header::SET_COOKIE, value);
     }
 
     Ok(response)
@@ -124,7 +126,9 @@ pub async fn logout(
     // 清 Cookie。
     let clear = cleared_session_cookie();
     if let Ok(value) = axum::http::HeaderValue::from_str(&clear) {
-        response.headers_mut().insert(axum::http::header::SET_COOKIE, value);
+        response
+            .headers_mut()
+            .insert(axum::http::header::SET_COOKIE, value);
     }
 
     Ok(response)
@@ -135,7 +139,10 @@ pub async fn me(
     State(state): State<AppState>,
     Extension(admin): Extension<CurrentAdmin>,
 ) -> Result<impl IntoResponse, AppError> {
-    let session = state.auth_service().current_session(&admin.token_hash).await?;
+    let session = state
+        .auth_service()
+        .current_session(&admin.token_hash)
+        .await?;
 
     let created_at = state
         .auth_service()
@@ -161,9 +168,7 @@ pub async fn me(
 ///
 /// `HttpOnly` 防 XSS 读取，`SameSite=Lax` 防 CSRF。`Secure` 由部署层在 HTTPS 下保证。
 pub fn session_cookie(token: &str, max_age_secs: i64) -> String {
-    format!(
-        "jid_session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age_secs}"
-    )
+    format!("jid_session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age_secs}")
 }
 
 /// 生成清除 Cookie 的头。

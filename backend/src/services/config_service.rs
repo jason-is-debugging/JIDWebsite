@@ -7,9 +7,7 @@ use chrono::Utc;
 use sqlx::SqlitePool;
 
 use crate::error::{AppError, ErrorCode};
-use crate::models::{
-    ConfigStatus, HomeSettings, SiteConfig, SiteConfigContent, SocialLink,
-};
+use crate::models::{ConfigStatus, HomeSettings, SiteConfig, SiteConfigContent, SocialLink};
 use crate::repositories::sqlx::SqlxSiteConfigRepository;
 use crate::repositories::SiteConfigRepository;
 use crate::services::{crypto, url_check, validation};
@@ -257,7 +255,8 @@ pub fn is_valid_social_link_id(id: &str) -> bool {
 }
 
 /// 校验社交链接列表。
-pub fn validate_social_links(links: &[SocialLink]) -> Result<(), AppError> {    if links.len() > 20 {
+pub fn validate_social_links(links: &[SocialLink]) -> Result<(), AppError> {
+    if links.len() > 20 {
         return Err(AppError::business_with(
             ErrorCode::ValidationFailed,
             "社交链接最多 20 项",
@@ -311,9 +310,7 @@ pub fn validate_social_link(link: &SocialLink) -> Result<(), AppError> {
     // 协议相对 URL（`//evil.com`）与目录穿越（`/../`）。
     let url = link.url.trim();
     let valid = match link.kind {
-        crate::models::SocialLinkKind::Email => {
-            url.starts_with("mailto:") || url.contains('@')
-        }
+        crate::models::SocialLinkKind::Email => url.starts_with("mailto:") || url.contains('@'),
         _ => {
             url_check::check_url("社交链接", url, url_check::UrlKind::Http).is_ok()
                 || url_check::check_url("社交链接", url, url_check::UrlKind::SitePath).is_ok()
@@ -449,7 +446,13 @@ mod tests {
     #[test]
     fn rejects_too_many_social_links() {
         let links: Vec<SocialLink> = (0..21)
-            .map(|i| link(&format!("L{i}"), SocialLinkKind::Github, "https://github.com/j"))
+            .map(|i| {
+                link(
+                    &format!("L{i}"),
+                    SocialLinkKind::Github,
+                    "https://github.com/j",
+                )
+            })
             .collect();
         let err = validate_social_links(&links).unwrap_err();
         assert!(err.to_string().contains("最多 20 项"));
@@ -479,7 +482,11 @@ mod tests {
 
     #[test]
     fn non_email_kind_rejects_mailto() {
-        let links = vec![link("GitHub", SocialLinkKind::Github, "mailto:j@example.com")];
+        let links = vec![link(
+            "GitHub",
+            SocialLinkKind::Github,
+            "mailto:j@example.com",
+        )];
         assert!(validate_social_links(&links).is_err());
     }
 
@@ -511,8 +518,18 @@ mod tests {
 
     #[test]
     fn social_link_accepts_normal_urls() {
-        assert!(validate_social_link(&link("GitHub", SocialLinkKind::Github, "https://github.com/x")).is_ok());
-        assert!(validate_social_link(&link("GitHub", SocialLinkKind::Github, "http://github.com/x")).is_ok());
+        assert!(validate_social_link(&link(
+            "GitHub",
+            SocialLinkKind::Github,
+            "https://github.com/x"
+        ))
+        .is_ok());
+        assert!(validate_social_link(&link(
+            "GitHub",
+            SocialLinkKind::Github,
+            "http://github.com/x"
+        ))
+        .is_ok());
     }
 
     #[test]
@@ -524,14 +541,20 @@ mod tests {
     #[test]
     fn social_link_rejects_relative_path_with_traversal_or_protocol_relative() {
         // 站内路径同样要挡住目录穿越与协议相对 URL
-        assert!(validate_social_link(&link("Bad", SocialLinkKind::Custom, "/../etc/passwd")).is_err());
-        assert!(validate_social_link(&link("Bad", SocialLinkKind::Custom, "//evil.com/x")).is_err());
+        assert!(
+            validate_social_link(&link("Bad", SocialLinkKind::Custom, "/../etc/passwd")).is_err()
+        );
+        assert!(
+            validate_social_link(&link("Bad", SocialLinkKind::Custom, "//evil.com/x")).is_err()
+        );
     }
 
     #[test]
     fn email_kind_still_accepts_mailto_and_bare_email() {
         // 邮件地址不是 URL 形态，但不会被浏览器当成可执行协议 —— 保持可用
-        assert!(validate_social_link(&link("邮箱", SocialLinkKind::Email, "mailto:a@b.com")).is_ok());
+        assert!(
+            validate_social_link(&link("邮箱", SocialLinkKind::Email, "mailto:a@b.com")).is_ok()
+        );
         assert!(validate_social_link(&link("邮箱", SocialLinkKind::Email, "a@b.com")).is_ok());
     }
 
@@ -713,7 +736,13 @@ mod tests {
     #[test]
     fn exactly_20_social_links_are_accepted() {
         let links: Vec<SocialLink> = (0..20)
-            .map(|i| link(&format!("L{i}"), SocialLinkKind::Github, "https://github.com/j"))
+            .map(|i| {
+                link(
+                    &format!("L{i}"),
+                    SocialLinkKind::Github,
+                    "https://github.com/j",
+                )
+            })
             .collect();
         let content = SiteConfigContent {
             site_name: "JID".to_string(),
@@ -732,13 +761,21 @@ mod tests {
 
     #[test]
     fn social_link_with_33_char_name_is_rejected() {
-        let links = vec![link(&"n".repeat(33), SocialLinkKind::Github, "https://github.com/j")];
+        let links = vec![link(
+            &"n".repeat(33),
+            SocialLinkKind::Github,
+            "https://github.com/j",
+        )];
         assert!(validate_social_links(&links).is_err());
     }
 
     #[test]
     fn social_link_with_32_char_name_is_accepted() {
-        let links = vec![link(&"n".repeat(32), SocialLinkKind::Github, "https://github.com/j")];
+        let links = vec![link(
+            &"n".repeat(32),
+            SocialLinkKind::Github,
+            "https://github.com/j",
+        )];
         assert!(validate_social_links(&links).is_ok());
     }
 
@@ -921,7 +958,11 @@ mod tests {
     #[test]
     fn new_link_without_id_gets_a_generated_one() {
         let content = SiteConfigContent {
-            social_links: vec![link("GitHub", SocialLinkKind::Github, "https://github.com/j")],
+            social_links: vec![link(
+                "GitHub",
+                SocialLinkKind::Github,
+                "https://github.com/j",
+            )],
             ..Default::default()
         };
 
@@ -1000,7 +1041,10 @@ mod tests {
         let assigned = assign_social_link_ids(&content, &[existing.to_string()]);
 
         assert_eq!(assigned.social_links[0].id.as_deref(), Some(existing));
-        let new_id = assigned.social_links[1].id.as_deref().expect("新条目应当有 id");
+        let new_id = assigned.social_links[1]
+            .id
+            .as_deref()
+            .expect("新条目应当有 id");
         assert!(is_valid_social_link_id(new_id));
         assert_ne!(new_id, existing);
     }
@@ -1009,7 +1053,11 @@ mod tests {
     fn assignment_does_not_mutate_the_input() {
         // 入参是 handler 拿到的请求体，不该被就地改
         let content = SiteConfigContent {
-            social_links: vec![link("GitHub", SocialLinkKind::Github, "https://github.com/j")],
+            social_links: vec![link(
+                "GitHub",
+                SocialLinkKind::Github,
+                "https://github.com/j",
+            )],
             ..Default::default()
         };
 
@@ -1023,7 +1071,13 @@ mod tests {
     fn assigned_ids_are_unique_within_a_list() {
         let content = SiteConfigContent {
             social_links: (0..10)
-                .map(|i| link(&format!("L{i}"), SocialLinkKind::Github, "https://github.com/j"))
+                .map(|i| {
+                    link(
+                        &format!("L{i}"),
+                        SocialLinkKind::Github,
+                        "https://github.com/j",
+                    )
+                })
                 .collect(),
             ..Default::default()
         };

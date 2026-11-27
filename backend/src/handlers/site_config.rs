@@ -3,9 +3,9 @@
 //! 前台读已发布版本，后台读写草稿。
 
 use axum::extract::State;
-use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use axum::Json;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, ErrorCode};
@@ -165,9 +165,7 @@ pub struct ResetDraftResponse {
 /// `GET /api/site-config`
 ///
 /// 公开。未发布时返回 404 + `10003`。
-pub async fn get_published(
-    State(state): State<AppState>,
-) -> Result<Response, AppError> {
+pub async fn get_published(State(state): State<AppState>) -> Result<Response, AppError> {
     let config = state.site_config_service().published().await?;
 
     let data = PublishedConfigResponse {

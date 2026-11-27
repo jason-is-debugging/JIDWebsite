@@ -103,7 +103,10 @@ mod tests {
         let h = headers_with(Some("http://localhost:5173/"), None);
         assert!(is_origin_allowed(&h, &allowed(&["http://localhost:5173"])));
         let h2 = headers_with(Some("http://localhost:5173"), None);
-        assert!(is_origin_allowed(&h2, &allowed(&["http://localhost:5173/"])));
+        assert!(is_origin_allowed(
+            &h2,
+            &allowed(&["http://localhost:5173/"])
+        ));
     }
 
     #[test]
@@ -229,7 +232,10 @@ mod tests {
     #[test]
     fn http_origin_does_not_match_https_whitelist() {
         let h = headers_with(Some("http://localhost:5173"), None);
-        assert!(!is_origin_allowed(&h, &allowed(&["https://localhost:5173"])));
+        assert!(!is_origin_allowed(
+            &h,
+            &allowed(&["https://localhost:5173"])
+        ));
     }
 
     #[test]

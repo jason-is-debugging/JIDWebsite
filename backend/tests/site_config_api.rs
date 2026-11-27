@@ -134,13 +134,19 @@ async fn public_social_links_exclude_disabled_items() {
 
     // 前台：只含启用的
     let public = get(&app, "/api/site-config").await;
-    let links = public.expect_ok()["social_links"].as_array().unwrap().clone();
+    let links = public.expect_ok()["social_links"]
+        .as_array()
+        .unwrap()
+        .clone();
     assert_eq!(links.len(), 1);
     assert_eq!(links[0]["name"], "GitHub");
 
     // 后台：含停用的
     let draft = get_with_token(&app, "/api/admin/site-config", &token).await;
-    let links = draft.expect_ok()["social_links"].as_array().unwrap().clone();
+    let links = draft.expect_ok()["social_links"]
+        .as_array()
+        .unwrap()
+        .clone();
     assert_eq!(links.len(), 2);
 }
 
@@ -353,7 +359,12 @@ async fn save_draft_accepts_generated_asset_path_and_external_url() {
     )
     .await;
 
-    assert_eq!(resp.status, axum::http::StatusCode::OK, "实际：{}", resp.message());
+    assert_eq!(
+        resp.status,
+        axum::http::StatusCode::OK,
+        "实际：{}",
+        resp.message()
+    );
 }
 
 /// 社交链接里的空 host 与引号注入被拒。
@@ -411,7 +422,12 @@ async fn save_draft_accepts_valid_social_link_urls() {
     )
     .await;
 
-    assert_eq!(resp.status, axum::http::StatusCode::OK, "实际：{}", resp.message());
+    assert_eq!(
+        resp.status,
+        axum::http::StatusCode::OK,
+        "实际：{}",
+        resp.message()
+    );
 }
 
 /// 邮箱格式非法返回 10003。
@@ -485,13 +501,7 @@ async fn reset_draft_restores_published_content() {
     let app = create_test_app().await;
     let token = setup_admin(&app).await;
 
-    put_with_token(
-        &app,
-        "/api/admin/site-config",
-        &token,
-        &config_body("原版"),
-    )
-    .await;
+    put_with_token(&app, "/api/admin/site-config", &token, &config_body("原版")).await;
     post_with_token(&app, "/api/admin/site-config/publish", &token).await;
 
     // 改草稿
@@ -518,13 +528,7 @@ async fn repeated_publish_increments_version() {
     let app = create_test_app().await;
     let token = setup_admin(&app).await;
 
-    put_with_token(
-        &app,
-        "/api/admin/site-config",
-        &token,
-        &config_body("JID"),
-    )
-    .await;
+    put_with_token(&app, "/api/admin/site-config", &token, &config_body("JID")).await;
 
     let first = post_with_token(&app, "/api/admin/site-config/publish", &token).await;
     let second = post_with_token(&app, "/api/admin/site-config/publish", &token).await;
@@ -538,13 +542,7 @@ async fn published_config_has_cache_header() {
     let app = create_test_app().await;
     let token = setup_admin(&app).await;
 
-    put_with_token(
-        &app,
-        "/api/admin/site-config",
-        &token,
-        &config_body("JID"),
-    )
-    .await;
+    put_with_token(&app, "/api/admin/site-config", &token, &config_body("JID")).await;
     post_with_token(&app, "/api/admin/site-config/publish", &token).await;
 
     let resp = get(&app, "/api/site-config").await;
@@ -575,13 +573,7 @@ async fn guest_can_read_published_config() {
     let app = create_test_app().await;
     let token = setup_admin(&app).await;
 
-    put_with_token(
-        &app,
-        "/api/admin/site-config",
-        &token,
-        &config_body("JID"),
-    )
-    .await;
+    put_with_token(&app, "/api/admin/site-config", &token, &config_body("JID")).await;
     post_with_token(&app, "/api/admin/site-config/publish", &token).await;
 
     let resp = get(&app, "/api/site-config").await;
@@ -599,7 +591,10 @@ async fn save_draft_assigns_social_link_ids() {
     put_with_token(&app, "/api/admin/site-config", &token, &config_body("JID")).await;
 
     let draft = get_with_token(&app, "/api/admin/site-config", &token).await;
-    let links = draft.expect_ok()["social_links"].as_array().unwrap().clone();
+    let links = draft.expect_ok()["social_links"]
+        .as_array()
+        .unwrap()
+        .clone();
 
     assert_eq!(links.len(), 2);
     for link in links {
@@ -699,7 +694,9 @@ async fn client_supplied_social_link_id_is_replaced() {
     .await;
 
     let draft = get_with_token(&app, "/api/admin/site-config", &token).await;
-    let id = draft.expect_ok()["social_links"][0]["id"].as_str().expect("应当有 id");
+    let id = draft.expect_ok()["social_links"][0]["id"]
+        .as_str()
+        .expect("应当有 id");
 
     assert_ne!(id, "client-made-id");
     assert!(id.starts_with("sl_"));
@@ -715,8 +712,14 @@ async fn published_social_links_carry_ids() {
     post_with_token(&app, "/api/admin/site-config/publish", &token).await;
 
     let public = get(&app, "/api/site-config").await;
-    let links = public.expect_ok()["social_links"].as_array().unwrap().clone();
+    let links = public.expect_ok()["social_links"]
+        .as_array()
+        .unwrap()
+        .clone();
 
     assert_eq!(links.len(), 1);
-    assert!(links[0]["id"].as_str().expect("应当有 id").starts_with("sl_"));
+    assert!(links[0]["id"]
+        .as_str()
+        .expect("应当有 id")
+        .starts_with("sl_"));
 }

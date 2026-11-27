@@ -111,19 +111,21 @@ impl ErrorCode {
             ErrorCode::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             ErrorCode::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             ErrorCode::RateLimited => StatusCode::TOO_MANY_REQUESTS,
-            ErrorCode::Unauthenticated | ErrorCode::InvalidCredentials | ErrorCode::TokenInvalid => {
-                StatusCode::UNAUTHORIZED
-            }
+            ErrorCode::Unauthenticated
+            | ErrorCode::InvalidCredentials
+            | ErrorCode::TokenInvalid => StatusCode::UNAUTHORIZED,
             ErrorCode::SessionExpired => StatusCode::UNAUTHORIZED,
             ErrorCode::AccountLocked => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::Forbidden => StatusCode::FORBIDDEN,
             ErrorCode::ResourceNotVisible => StatusCode::NOT_FOUND,
-            ErrorCode::ConfigInvalid | ErrorCode::InternalError => StatusCode::INTERNAL_SERVER_ERROR,
+            ErrorCode::ConfigInvalid | ErrorCode::InternalError => {
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
             ErrorCode::DatabaseUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             ErrorCode::StaticAssetMissing => StatusCode::NOT_FOUND,
-            ErrorCode::AlreadyInitialized | ErrorCode::NotInitialized | ErrorCode::UsernameTaken => {
-                StatusCode::CONFLICT
-            }
+            ErrorCode::AlreadyInitialized
+            | ErrorCode::NotInitialized
+            | ErrorCode::UsernameTaken => StatusCode::CONFLICT,
         }
     }
 
@@ -159,10 +161,7 @@ impl ErrorCode {
 #[derive(Debug)]
 pub enum AppError {
     /// 带明确错误码与文案的业务错误。
-    Business {
-        code: ErrorCode,
-        message: String,
-    },
+    Business { code: ErrorCode, message: String },
     /// 数据库写锁冲突（`SQLITE_BUSY` / `SQLITE_LOCKED`）。
     ///
     /// 单独拆出来是因为它跟"连不上数据库"是两回事：
@@ -342,7 +341,10 @@ mod tests {
 
     #[test]
     fn three_401_codes_all_map_to_unauthorized() {
-        assert_eq!(ErrorCode::Unauthenticated.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            ErrorCode::Unauthenticated.status(),
+            StatusCode::UNAUTHORIZED
+        );
         assert_eq!(ErrorCode::SessionExpired.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(ErrorCode::TokenInvalid.status(), StatusCode::UNAUTHORIZED);
     }
@@ -350,7 +352,10 @@ mod tests {
     #[test]
     fn account_locked_is_429_not_401() {
         // 前端靠状态码区分"要跳登录页"和"留在登录页看倒计时"
-        assert_eq!(ErrorCode::AccountLocked.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(
+            ErrorCode::AccountLocked.status(),
+            StatusCode::TOO_MANY_REQUESTS
+        );
     }
 
     #[test]

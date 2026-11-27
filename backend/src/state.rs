@@ -5,9 +5,7 @@
 use sqlx::SqlitePool;
 
 use crate::config::Config;
-use crate::services::{
-    auth::AuthService, config_service::SiteConfigService, setup::SetupService,
-};
+use crate::services::{auth::AuthService, config_service::SiteConfigService, setup::SetupService};
 
 /// 全局应用状态。
 #[derive(Clone)]

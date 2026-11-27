@@ -58,13 +58,19 @@ mod tests {
     #[test]
     fn parses_offset_formats() {
         let parsed = parse_timestamp("2026-11-27T04:40:00+00:00").unwrap();
-        assert_eq!(parsed, Utc.with_ymd_and_hms(2026, 11, 27, 4, 40, 0).unwrap());
+        assert_eq!(
+            parsed,
+            Utc.with_ymd_and_hms(2026, 11, 27, 4, 40, 0).unwrap()
+        );
     }
 
     #[test]
     fn parses_space_separated_formats() {
         let parsed = parse_timestamp("2026-11-27 04:40:00").unwrap();
-        assert_eq!(parsed, Utc.with_ymd_and_hms(2026, 11, 27, 4, 40, 0).unwrap());
+        assert_eq!(
+            parsed,
+            Utc.with_ymd_and_hms(2026, 11, 27, 4, 40, 0).unwrap()
+        );
     }
 
     #[test]

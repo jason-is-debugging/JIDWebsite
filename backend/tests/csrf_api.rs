@@ -246,7 +246,9 @@ async fn login_without_origin_but_legal_referer_is_allowed() {
 
     assert_eq!(resp.status, axum::http::StatusCode::OK);
     assert_eq!(resp.code(), 0);
-    assert!(resp.expect_ok()["token"].as_str().is_some_and(|t| !t.is_empty()));
+    assert!(resp.expect_ok()["token"]
+        .as_str()
+        .is_some_and(|t| !t.is_empty()));
 }
 
 /// Origin 与 Referer 都缺失时拒绝。
@@ -278,7 +280,9 @@ async fn login_with_foreign_origin_and_legal_referer_is_rejected() {
         .header("content-type", "application/json")
         .header("origin", FOREIGN_ORIGIN)
         .header("referer", "http://localhost:5173/admin/login")
-        .body(axum::body::Body::from(r#"{"username":"jason","password":"JidSite2026"}"#))
+        .body(axum::body::Body::from(
+            r#"{"username":"jason","password":"JidSite2026"}"#,
+        ))
         .expect("请求应当能构造");
 
     let response = app.router.clone().oneshot(request).await.unwrap();
@@ -395,13 +399,8 @@ async fn logout_with_foreign_origin_is_rejected_and_session_survives() {
     let app = create_test_app().await;
     let token = setup_admin(&app).await;
 
-    let resp = post_with_token_and_origin(
-        &app,
-        "/api/auth/logout",
-        &token,
-        Some(FOREIGN_ORIGIN),
-    )
-    .await;
+    let resp =
+        post_with_token_and_origin(&app, "/api/auth/logout", &token, Some(FOREIGN_ORIGIN)).await;
 
     assert_eq!(resp.status, axum::http::StatusCode::BAD_REQUEST);
     assert_eq!(resp.code(), 10004);

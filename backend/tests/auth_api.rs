@@ -309,7 +309,13 @@ async fn guest_cannot_access_admin_endpoints() {
     assert_eq!(resp.code(), 20001);
 
     // 保存草稿
-    let resp = put_with_token(&app, "/api/admin/site-config", "invalid", &json!({"site_name": "X"})).await;
+    let resp = put_with_token(
+        &app,
+        "/api/admin/site-config",
+        "invalid",
+        &json!({"site_name": "X"}),
+    )
+    .await;
     assert_eq!(resp.status, axum::http::StatusCode::UNAUTHORIZED);
 
     // 发布

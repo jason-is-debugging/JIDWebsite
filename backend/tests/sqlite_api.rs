@@ -56,14 +56,13 @@ async fn absolute_path_url_resolves_to_absolute_file() {
         path.to_str().expect("路径应当是 UTF-8"),
         "三个斜杠的写法应当解析成绝对路径"
     );
-    assert!(
-        opts.get_filename().is_absolute(),
-        "解析结果应当是绝对路径"
-    );
+    assert!(opts.get_filename().is_absolute(), "解析结果应当是绝对路径");
 
     // 真连上并建表，验证不是"只解析得对、连不上"。
     let pool = db::build_pool(&db_config(&url)).await.expect("应当能连上");
-    db::migrate::run_migrations(&pool).await.expect("迁移应当成功");
+    db::migrate::run_migrations(&pool)
+        .await
+        .expect("迁移应当成功");
 
     let tables: Vec<String> = sqlx::query("SELECT name FROM sqlite_master WHERE type = 'table'")
         .fetch_all(&pool)
@@ -118,7 +117,9 @@ async fn relative_path_url_resolves_to_relative_file() {
     let pool = db::build_pool(&db_config(&abs_url))
         .await
         .expect("应当能连上");
-    db::migrate::run_migrations(&pool).await.expect("迁移应当成功");
+    db::migrate::run_migrations(&pool)
+        .await
+        .expect("迁移应当成功");
 
     let cnt: i64 = sqlx::query("SELECT COUNT(*) AS cnt FROM admin_account")
         .fetch_one(&pool)
@@ -140,7 +141,9 @@ async fn in_memory_url_works() {
     let pool = db::build_pool(&db_config("sqlite::memory:"))
         .await
         .expect("内存库应当能连上");
-    db::migrate::run_migrations(&pool).await.expect("迁移应当成功");
+    db::migrate::run_migrations(&pool)
+        .await
+        .expect("迁移应当成功");
 
     let cnt: i64 = sqlx::query("SELECT COUNT(*) AS cnt FROM admin_account")
         .fetch_one(&pool)
@@ -245,7 +248,10 @@ async fn social_link_enabled_round_trips_as_bool() {
     .await;
 
     let draft = get_with_token(&app, "/api/admin/site-config", &token).await;
-    let links = draft.expect_ok()["social_links"].as_array().unwrap().clone();
+    let links = draft.expect_ok()["social_links"]
+        .as_array()
+        .unwrap()
+        .clone();
 
     assert_eq!(links.len(), 2);
     assert_eq!(
@@ -282,7 +288,10 @@ async fn published_social_links_expose_enabled_as_bool() {
     post_with_token(&app, "/api/admin/site-config/publish", &token).await;
 
     let public = get(&app, "/api/site-config").await;
-    let links = public.expect_ok()["social_links"].as_array().unwrap().clone();
+    let links = public.expect_ok()["social_links"]
+        .as_array()
+        .unwrap()
+        .clone();
 
     assert_eq!(links.len(), 1, "前台只含启用项");
     assert_eq!(
@@ -305,7 +314,13 @@ async fn timestamp_columns_round_trip_as_iso8601_strings() {
     let app = create_test_app().await;
     let token = setup_admin(&app).await;
 
-    put_with_token(&app, "/api/admin/site-config", &token, &json!({"site_name": "时间往返"})).await;
+    put_with_token(
+        &app,
+        "/api/admin/site-config",
+        &token,
+        &json!({"site_name": "时间往返"}),
+    )
+    .await;
 
     // 库里存的是 ISO 8601 字符串。
     let row = query_one(
@@ -339,10 +354,7 @@ async fn timestamp_string_order_matches_chronological_order() {
     let earlier = "2026-01-01T00:00:00Z";
     let later = "2026-12-31T23:59:59Z";
 
-    assert!(
-        earlier < later,
-        "ISO 8601 字符串应当能直接比大小"
-    );
+    assert!(earlier < later, "ISO 8601 字符串应当能直接比大小");
 }
 
 /// 会话过期时间也是 ISO 8601 字符串。

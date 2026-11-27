@@ -24,10 +24,9 @@ static MIGRATOR: Migrator = sqlx::migrate!("./migrations/sqlite");
 
 /// 执行迁移。
 pub async fn run_migrations(pool: &sqlx::SqlitePool) -> Result<(), AppError> {
-    MIGRATOR
-        .run(pool)
-        .await
-        .map_err(|e| AppError::business_with(ErrorCode::ConfigInvalid, format!("迁移执行失败：{e}")))
+    MIGRATOR.run(pool).await.map_err(|e| {
+        AppError::business_with(ErrorCode::ConfigInvalid, format!("迁移执行失败：{e}"))
+    })
 }
 
 #[cfg(test)]

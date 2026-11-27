@@ -230,7 +230,10 @@ mod tests {
 
     #[test]
     fn lockout_message_mentifies_minutes() {
-        let err = AppError::business_with(ErrorCode::AccountLocked, "登录失败次数过多，账号已被临时锁定，请 12 分钟后再试");
+        let err = AppError::business_with(
+            ErrorCode::AccountLocked,
+            "登录失败次数过多，账号已被临时锁定，请 12 分钟后再试",
+        );
         assert_eq!(err.code(), ErrorCode::AccountLocked);
         assert!(err.to_string().contains("12 分钟"));
     }

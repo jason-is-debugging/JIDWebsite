@@ -22,9 +22,8 @@ use crate::services::site_asset;
 ///
 /// 生命周期与具体的 multipart 实现绑定 —— 用 `Box` + `'static` 会逼着
 /// 把整个文件读进内存，违背"流式落盘"的要求。
-pub type UploadChunks<'a> = std::pin::Pin<
-    Box<dyn futures::Stream<Item = Result<axum::body::Bytes, AppError>> + Send + 'a>,
->;
+pub type UploadChunks<'a> =
+    std::pin::Pin<Box<dyn futures::Stream<Item = Result<axum::body::Bytes, AppError>> + Send + 'a>>;
 
 /// 临时文件名的后缀。用来识别"上传中途留下的半截文件"。
 pub const TEMP_SUFFIX: &str = "tmp";

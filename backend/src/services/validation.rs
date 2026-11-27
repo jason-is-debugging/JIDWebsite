@@ -95,10 +95,7 @@ pub fn validate_password(password: &str) -> Result<(), AppError> {
 }
 
 /// 校验两次密码是否一致。区分大小写。
-pub fn validate_password_confirmation(
-    password: &str,
-    confirmation: &str,
-) -> Result<(), AppError> {
+pub fn validate_password_confirmation(password: &str, confirmation: &str) -> Result<(), AppError> {
     if password != confirmation {
         return Err(AppError::business_with(
             ErrorCode::ValidationFailed,

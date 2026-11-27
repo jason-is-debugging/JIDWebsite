@@ -101,10 +101,7 @@ fn check_http_url(field: &str, value: &str) -> Result<(), AppError> {
     }
 
     // host 段：从第一个 `/`、`?`、`#` 之前截取。
-    let authority = rest
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or_default();
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
 
     // 去掉端口与用户信息后必须有 host。
     let host = authority.rsplit('@').next().unwrap_or_default();
@@ -206,18 +203,8 @@ mod tests {
     #[test]
     fn http_rejects_quote_injection() {
         // 闭合引号后能塞事件处理器
-        assert!(check_url(
-            "Logo",
-            "https://x.com\"onmouseover=alert(1)",
-            UrlKind::Http
-        )
-        .is_err());
-        assert!(check_url(
-            "Logo",
-            "https://x.com'onmouseover=alert(1)",
-            UrlKind::Http
-        )
-        .is_err());
+        assert!(check_url("Logo", "https://x.com\"onmouseover=alert(1)", UrlKind::Http).is_err());
+        assert!(check_url("Logo", "https://x.com'onmouseover=alert(1)", UrlKind::Http).is_err());
     }
 
     #[test]
