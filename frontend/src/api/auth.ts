@@ -1,5 +1,5 @@
 import { http } from '@/api/client'
-import { USE_MOCK } from '@/mocks'
+import { DEV_MOCK } from '@/mocks'
 import { getMockSetupState, getMockToken, setMockToken } from '@/api/setup'
 import type {
   CurrentAdminResponse,
@@ -30,7 +30,7 @@ export async function getHealth(): Promise<HealthResponse> {
 
 /** POST /api/auth/login —— 管理员登录 */
 export async function login(req: LoginRequest): Promise<LoginResponse> {
-  if (USE_MOCK) {
+  if (DEV_MOCK) {
     const setup = getMockSetupState()
     if (!setup.initialized) {
       throw new ApiError(ApiCode.NOT_INITIALIZED, '站点尚未初始化，请先完成初始化')
@@ -57,7 +57,7 @@ export async function login(req: LoginRequest): Promise<LoginResponse> {
 
 /** POST /api/auth/logout —— 登出，使当前会话失效 */
 export async function logout(): Promise<LogoutResponse> {
-  if (USE_MOCK) {
+  if (DEV_MOCK) {
     setMockToken('')
     return delay({ loggedOut: true })
   }
@@ -66,7 +66,7 @@ export async function logout(): Promise<LogoutResponse> {
 
 /** GET /api/auth/me —— 获取当前登录管理员信息 */
 export async function getCurrentAdmin(): Promise<CurrentAdminResponse> {
-  if (USE_MOCK) {
+  if (DEV_MOCK) {
     if (!getMockToken()) {
       throw new ApiError(ApiCode.UNAUTHENTICATED, '登录状态已失效，请重新登录')
     }

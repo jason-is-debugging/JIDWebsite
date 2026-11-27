@@ -19,10 +19,11 @@ export default defineConfig({
 
   server: {
     port: 5173,
-    // 开发期代理到后端；后端端口由 backend 侧约定
+    // 开发期代理到后端；默认端口与 backend 的 APP_PORT 默认值一致（3000）。
+    // 后端换端口时用 VITE_DEV_API_TARGET 覆盖，不用改代码
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8787',
+        target: process.env.VITE_DEV_API_TARGET ?? 'http://127.0.0.1:3000',
         changeOrigin: true,
       },
     },

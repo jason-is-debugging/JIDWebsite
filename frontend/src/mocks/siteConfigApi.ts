@@ -1,4 +1,3 @@
-import { USE_MOCK } from '@/mocks'
 import { mockPublicConfig, mockDraftConfig } from '@/mocks/siteConfig'
 import type {
   DraftSiteConfig,
@@ -9,8 +8,9 @@ import type {
 /**
  * 站点配置的 mock 数据源
  *
- * ⚠️ 仅在 VITE_USE_MOCK=true 时生效。
- * 后端就绪后删掉 .env.local 里的这行即可，前端代码不用改。
+ * ⚠️ 仅在开发模式且 VITE_USE_MOCK=true 时生效。
+ * 生产构建恒定关闭（src/mocks/index.ts 用 import.meta.env.DEV gate 住），
+ * 开发期想开就跑 `pnpm dev:mock`，前端业务代码不用改。
  *
  * mock 数据放在 api 层而不是组件层，理由：
  * 组件只认 api 的返回类型，mock 与真实接口的形状必须完全一致，
@@ -122,6 +122,3 @@ export function mockDelay<T>(value: T, ms = 260): Promise<T> {
     window.setTimeout(() => resolve(value), ms)
   })
 }
-
-/** 是否启用 mock */
-export { USE_MOCK }

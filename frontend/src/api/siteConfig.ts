@@ -1,5 +1,5 @@
 import { http } from '@/api/client'
-import { USE_MOCK } from '@/mocks'
+import { DEV_MOCK } from '@/mocks'
 import {
   mockDelay,
   mockGetDraftConfig,
@@ -24,13 +24,13 @@ import type {
  * 从未发布过时后端返回 404 + code 10003，这是正常状态，由调用方区分
  */
 export async function getPublishedConfig(): Promise<PublicSiteConfig> {
-  if (USE_MOCK) return mockDelay(mockGetPublishedConfig())
+  if (DEV_MOCK) return mockDelay(mockGetPublishedConfig())
   return http.get<never, PublicSiteConfig>('/site-config')
 }
 
 /** GET /api/admin/site-config —— 读取草稿配置（后台编辑页初始值） */
 export async function getDraftConfig(): Promise<DraftSiteConfig> {
-  if (USE_MOCK) return mockDelay(mockGetDraftConfig())
+  if (DEV_MOCK) return mockDelay(mockGetDraftConfig())
   return http.get<never, DraftSiteConfig>('/admin/site-config')
 }
 
@@ -41,7 +41,7 @@ export async function getDraftConfig(): Promise<DraftSiteConfig> {
  * 请求体的 camelCase 字段由 api/client.ts 的请求拦截器转回 snake_case
  */
 export async function saveDraftConfig(req: SaveSiteConfigRequest): Promise<SaveSiteConfigResponse> {
-  if (USE_MOCK) {
+  if (DEV_MOCK) {
     void req
     return mockDelay(mockSaveDraftConfig())
   }
@@ -50,13 +50,13 @@ export async function saveDraftConfig(req: SaveSiteConfigRequest): Promise<SaveS
 
 /** POST /api/admin/site-config/publish —— 发布草稿，前台立即生效 */
 export async function publishConfig(): Promise<PublishSiteConfigResponse> {
-  if (USE_MOCK) return mockDelay(mockPublishConfig())
+  if (DEV_MOCK) return mockDelay(mockPublishConfig())
   return http.post<never, PublishSiteConfigResponse>('/admin/site-config/publish')
 }
 
 /** POST /api/admin/site-config/reset —— 放弃草稿，回到已发布版本内容 */
 export async function resetDraftConfig(): Promise<ResetSiteConfigResponse> {
-  if (USE_MOCK) return mockDelay(mockResetDraftConfig())
+  if (DEV_MOCK) return mockDelay(mockResetDraftConfig())
   return http.post<never, ResetSiteConfigResponse>('/admin/site-config/reset')
 }
 
@@ -70,7 +70,7 @@ export async function resetDraftConfig(): Promise<ResetSiteConfigResponse> {
  * 手动设了反而会因为缺 boundary 导致后端解析失败
  */
 export async function uploadSiteAsset(file: File): Promise<SiteAssetUploadResponse> {
-  if (USE_MOCK) return mockDelay(mockUploadSiteAsset(file))
+  if (DEV_MOCK) return mockDelay(mockUploadSiteAsset(file))
   const form = new FormData()
   form.append('file', file)
   return http.post<never, SiteAssetUploadResponse>('/admin/site-assets', form)

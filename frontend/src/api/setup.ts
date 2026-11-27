@@ -1,5 +1,5 @@
 import { http } from '@/api/client'
-import { USE_MOCK } from '@/mocks'
+import { DEV_MOCK } from '@/mocks'
 import type { SetupAdminRequest, SetupAdminResponse, SetupStatusResponse } from '@/types/auth'
 import { ApiCode, ApiError } from '@/types/common'
 
@@ -26,7 +26,7 @@ function delay<T>(value: T, ms = 240): Promise<T> {
 
 /** GET /api/setup/status —— 查询站点是否已初始化 */
 export async function getSetupStatus(): Promise<SetupStatusResponse> {
-  if (USE_MOCK) {
+  if (DEV_MOCK) {
     return delay({
       initialized: mockState.initialized,
       // mock 下始终允许 Web 初始化，方便走通初始化流程
@@ -39,7 +39,7 @@ export async function getSetupStatus(): Promise<SetupStatusResponse> {
 
 /** POST /api/setup/admin —— 创建第一个管理员（只能成功一次） */
 export async function createAdmin(req: SetupAdminRequest): Promise<SetupAdminResponse> {
-  if (USE_MOCK) {
+  if (DEV_MOCK) {
     if (mockState.initialized) {
       throw new ApiError(ApiCode.ALREADY_INITIALIZED, '站点已完成初始化，无法重复执行')
     }
