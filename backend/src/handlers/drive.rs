@@ -40,6 +40,12 @@ pub struct TreeNodePayload {
     pub parent_id: Option<i64>,
     pub name: String,
     pub kind: DriveNodeKind,
+    /// 这个节点**实际**有没有子节点（不考虑权限）。
+    ///
+    /// ⚠️ **真实存在性，不是访客可见性** —— 目录里全是私有子节点时它是 `true`。
+    /// 前端靠它区分「这个目录是空的」与「这个目录没有公开内容」。
+    /// 契约 §4.1 / §4.2。
+    pub has_children: bool,
 }
 
 /// 树里的一个子项。
@@ -219,6 +225,7 @@ fn tree_node_payload(node: &drive::DriveTreeNode) -> TreeNodePayload {
         parent_id: node.parent_id,
         name: node.name.clone(),
         kind: node.kind,
+        has_children: node.has_children,
     }
 }
 

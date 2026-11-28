@@ -27,21 +27,37 @@ pub struct DriveTree {
 }
 
 /// 树节点。
+///
+/// `has_children` 描述的是**这个节点自己**有没有子节点 —— **真实**存在性，
+/// 不考虑权限。它是"空态判定"的唯一依据：
+///
+/// | 目录实际情况 | `has_children` | 前端应显示 |
+/// | --- | --- | --- |
+/// | 真的没有子节点 | `false` | 「这个目录是空的」 |
+/// | 有子节点但全是私有的 | `true` | 「这个目录没有公开内容」 |
+///
+/// ⚠️ **只给布尔值，不给数量** —— 数量会泄露私有节点的存在与结构。
+/// 访客看不到的目录本来就 404，这个字段只在访客能看到该目录时才有意义。
 #[derive(Debug, Clone)]
 pub struct DriveTreeNode {
     pub id: DriveNodeId,
     pub parent_id: Option<DriveNodeId>,
     pub name: String,
     pub kind: DriveNodeKind,
+    /// 这个节点**实际**有没有子节点（不考虑权限）。
+    pub has_children: bool,
 }
 
-impl From<&DriveNode> for DriveTreeNode {
-    fn from(node: &DriveNode) -> Self {
+impl DriveTreeNode {
+    /// 从节点构造。`has_children` 由调用方给定 —— 口径不同（访客真实 vs 后台真实），
+    /// 放在参数里比在这里猜更安全。
+    pub(crate) fn new(node: &DriveNode, has_children: bool) -> Self {
         Self {
             id: node.id,
             parent_id: node.parent_id,
             name: node.name.clone(),
             kind: node.kind,
+            has_children,
         }
     }
 }

@@ -131,10 +131,7 @@ async fn ensure_ready_creates_drive_storage_root_on_fresh_deployment() {
         "测试前提：网盘存储根应当不存在，实际：{}",
         env.drive_root().display()
     );
-    assert!(
-        !env.storage_dir.exists(),
-        "测试前提：存储根本身应当不存在"
-    );
+    assert!(!env.storage_dir.exists(), "测试前提：存储根本身应当不存在");
 
     env.state
         .drive_service()
@@ -192,10 +189,11 @@ async fn ensure_ready_is_idempotent_across_restarts() {
 
     assert_eq!(first, second, "两次调用应当返回同一个根节点 id");
 
-    let root_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM drive_node WHERE parent_id IS NULL")
-        .fetch_one(&env.pool)
-        .await
-        .expect("查询应当成功");
+    let root_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM drive_node WHERE parent_id IS NULL")
+            .fetch_one(&env.pool)
+            .await
+            .expect("查询应当成功");
     assert_eq!(root_count, 1, "库里应当只有一个根节点");
 
     env.cleanup();
@@ -216,7 +214,12 @@ async fn admin_can_create_directory_right_after_ensure_ready() {
 
     // 直接走 service 层建目录 —— handler 的路由装配与本 bug 无关，
     // 关键是磁盘层不再报 "No such file or directory"。
-    let root_id = env.state.drive_service().ensure_ready().await.expect("应当成功");
+    let root_id = env
+        .state
+        .drive_service()
+        .ensure_ready()
+        .await
+        .expect("应当成功");
 
     let created = env
         .state
@@ -226,11 +229,7 @@ async fn admin_can_create_directory_right_after_ensure_ready() {
         .expect("建目录应当成功");
 
     let on_disk = env.drive_root().join("media");
-    assert!(
-        on_disk.is_dir(),
-        "目录应当真的落盘：{}",
-        on_disk.display()
-    );
+    assert!(on_disk.is_dir(), "目录应当真的落盘：{}", on_disk.display());
 
     // 数据库里也应当有这条记录。
     let path: String = sqlx::query_scalar("SELECT path FROM drive_node WHERE id = ?")

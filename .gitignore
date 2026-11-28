@@ -12,6 +12,12 @@
 /storage/
 /backend/storage/
 
+# 本地 SQLite 数据库（开发时误在仓库内生成的）
+/backend/data/
+*.db
+*.db-shm
+*.db-wal
+
 # 环境与密钥
 .env
 .env.*

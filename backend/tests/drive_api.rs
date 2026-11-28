@@ -339,6 +339,148 @@ async fn guest_children_of_empty_dir_returns_empty_array() {
 }
 
 // ============================================================
+// 访客侧：node.has_children —— 空态判定的唯一依据
+// ============================================================
+
+/// **真的空**的目录 → `node.has_children` 为 `false`。
+///
+/// `free`（7）确实没有子节点 → 前端显示「这个目录是空的」。
+#[tokio::test]
+async fn guest_children_node_has_children_is_false_for_really_empty_dir() {
+    let app = common::create_test_app().await;
+    seed_drive_tree(&app).await;
+
+    let resp = get(&app, "/api/drive/nodes/7/children").await;
+    let data = resp.expect_ok();
+
+    assert_eq!(
+        data["node"]["has_children"], false,
+        "`free` 真的没有子节点，has_children 应当是 false"
+    );
+}
+
+/// **子节点全被剪掉**的目录 → `node.has_children` 为 `true`。
+///
+/// `hidden`（5）是 public 目录，唯一子节点 `deep`（6）是 private ——
+/// 访客列表是空的，但"这个目录里有东西"是事实。
+/// 前端据此显示「这个目录没有公开内容」而不是「这个目录是空的」。
+///
+/// ⚠️ **这是本次改动的核心** —— 剪枝前后的两个接口条目数恒等，
+/// 靠"两个接口比长度"永远区分不出这两种空态。
+#[tokio::test]
+async fn guest_children_node_has_children_is_true_when_all_children_are_private() {
+    let app = common::create_test_app().await;
+    seed_drive_tree(&app).await;
+
+    let resp = get(&app, "/api/drive/nodes/5/children").await;
+    let data = resp.expect_ok();
+
+    assert_eq!(
+        data["items"].as_array().expect("items 应当是数组").len(),
+        0,
+        "`hidden` 的唯一子节点 deep 是 private，访客列表应当是空的"
+    );
+    assert_eq!(
+        data["node"]["has_children"], true,
+        "子节点全私有也是**实际有子节点**，has_children 应当是 true"
+    );
+}
+
+/// 有公开子节点的目录 → `node.has_children` 为 `true`。
+#[tokio::test]
+async fn guest_children_node_has_children_is_true_when_public_child_exists() {
+    let app = common::create_test_app().await;
+    seed_drive_tree(&app).await;
+
+    let resp = get(&app, "/api/drive/nodes/3/children").await;
+    let data = resp.expect_ok();
+
+    assert_eq!(
+        data["node"]["has_children"], true,
+        "`images` 有公开子节点 b.png，has_children 应当是 true"
+    );
+}
+
+/// 树接口的 `node.has_children` 同样是**真实**口径。
+#[tokio::test]
+async fn guest_tree_node_has_children_is_real_existence() {
+    let app = common::create_test_app().await;
+    seed_drive_tree(&app).await;
+
+    // `hidden`（5）：唯一子节点是 private 的 `deep`
+    let resp = get(&app, "/api/drive/tree?parent_id=5").await;
+    let data = resp.expect_ok();
+
+    assert_eq!(
+        data["items"].as_array().expect("items 应当是数组").len(),
+        0,
+        "`hidden` 的子节点全是私有的，树接口应当返回空数组"
+    );
+    assert_eq!(
+        data["node"]["has_children"], true,
+        "树接口的 node.has_children 也是真实口径 —— 子节点全私有也是 true"
+    );
+}
+
+/// 根目录按**实际**子节点数算 —— 不受剪枝影响。
+#[tokio::test]
+async fn guest_tree_root_has_children_counts_real_children() {
+    let app = common::create_test_app().await;
+    seed_drive_tree(&app).await;
+
+    let resp = get(&app, "/api/drive/tree").await;
+    let data = resp.expect_ok();
+
+    assert_eq!(
+        data["node"]["has_children"], true,
+        "根目录下有子目录，has_children 应当是 true"
+    );
+}
+
+/// 私有目录对访客仍然 404 —— 加了字段也不能泄露它的存在。
+///
+/// ⚠️ 响应体里**不该**出现 `has_children`（连同其他字段一起不存在）。
+#[tokio::test]
+async fn guest_children_of_private_dir_still_returns_404_without_has_children() {
+    let app = common::create_test_app().await;
+    seed_drive_tree(&app).await;
+
+    let resp = get(&app, "/api/drive/nodes/4/children").await;
+
+    assert_eq!(resp.status, 404);
+    assert_eq!(resp.code(), 30002);
+    assert!(
+        resp.body["data"].is_null(),
+        "404 响应不该带任何数据，更不该泄露 has_children：{}",
+        resp.body
+    );
+}
+
+/// `has_children` 只给**布尔值** —— 不给子节点数量。
+///
+/// 数量会泄露私有节点的存在与结构（"这个目录下有 3 个私有文件"）。
+#[tokio::test]
+async fn guest_node_has_children_does_not_leak_child_count() {
+    let app = common::create_test_app().await;
+    seed_drive_tree(&app).await;
+
+    let resp = get(&app, "/api/drive/nodes/5/children").await;
+    let data = resp.expect_ok();
+
+    let node = data["node"].as_object().expect("node 应当是对象");
+    assert!(
+        node.get("has_children").is_some(),
+        "node 应当带 has_children"
+    );
+    for forbidden in ["child_count", "children_count", "total", "private_count"] {
+        assert!(
+            !node.contains_key(forbidden),
+            "不该下发 {forbidden} —— 数量会泄露私有结构：{node:?}"
+        );
+    }
+}
+
+// ============================================================
 // 访客侧：下载与内联预览
 // ============================================================
 

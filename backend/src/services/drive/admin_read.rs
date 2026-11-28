@@ -17,9 +17,10 @@ impl DriveService {
             .repo()
             .children_flags(&items.iter().map(|i| i.node.id).collect::<Vec<_>>())
             .await?;
+        let has_children = self.repo().has_children(parent_id).await?;
 
         Ok(DriveTree {
-            node: DriveTreeNode::from(&node),
+            node: DriveTreeNode::new(&node, has_children),
             items: items
                 .iter()
                 .map(|i| DriveTreeItem::from(i, flags.get(&i.node.id).copied().unwrap_or(false)))
@@ -51,9 +52,10 @@ impl DriveService {
 
         let items = self.repo().list_all_children(id).await?;
         let admins = self.build_admin_nodes(&items).await?;
+        let has_children = self.repo().has_children(id).await?;
 
         Ok(DriveChildren {
-            node: DriveTreeNode::from(&node),
+            node: DriveTreeNode::new(&node, has_children),
             items: admins,
         })
     }

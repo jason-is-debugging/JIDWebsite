@@ -22,6 +22,10 @@ pub struct AdminTreeNodePayload {
     pub parent_id: Option<i64>,
     pub name: String,
     pub kind: DriveNodeKind,
+    /// 这个节点**实际**有没有子节点（不考虑权限）。
+    ///
+    /// 与访客侧同名同义 —— 后台不剪枝，两个口径天然一致。
+    pub has_children: bool,
 }
 
 /// 树里的一个子项。

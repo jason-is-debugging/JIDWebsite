@@ -271,7 +271,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
 
         ensure_root(&base).await.expect("首次 ensure_root 应当成功");
-        ensure_root(&base).await.expect("重复 ensure_root 也应当成功");
+        ensure_root(&base)
+            .await
+            .expect("重复 ensure_root 也应当成功");
 
         assert!(drive_root(&base).is_dir());
 

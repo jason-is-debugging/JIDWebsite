@@ -11,6 +11,10 @@ impl DriveService {
     /// 访客目录树：返回某节点的可见子节点。
     ///
     /// 父节点不可见 → 404（与"不存在"表现一致）。
+    ///
+    /// `node.has_children` 是**真实**存在性（`children_flags` 口径）——
+    /// 前端靠它区分「这个目录是空的」与「这个目录没有公开内容」。
+    /// ⚠️ 不能用访客可见口径：剪枝后两者都为空，区分不出来。
     pub async fn guest_tree(&self, parent_id: DriveNodeId) -> AppResult<DriveTree> {
         let node = self.require_guest_visible(parent_id).await?;
         let items = self.repo().list_visible_children(parent_id).await?;
@@ -18,9 +22,10 @@ impl DriveService {
             .repo()
             .visible_children_flags(&items.iter().map(|i| i.node.id).collect::<Vec<_>>())
             .await?;
+        let has_children = self.repo().has_children(parent_id).await?;
 
         Ok(DriveTree {
-            node: DriveTreeNode::from(&node),
+            node: DriveTreeNode::new(&node, has_children),
             items: items
                 .iter()
                 .map(|i| DriveTreeItem::from(i, flags.get(&i.node.id).copied().unwrap_or(false)))
@@ -29,6 +34,8 @@ impl DriveService {
     }
 
     /// 访客目录内容列表。
+    ///
+    /// `node.has_children` 是**真实**存在性 —— 空态判定的依据。
     pub async fn guest_children(
         &self,
         id: DriveNodeId,
@@ -41,9 +48,10 @@ impl DriveService {
             .iter()
             .map(|i| DriveNodeBrief::from(&i.node))
             .collect();
+        let has_children = self.repo().has_children(id).await?;
 
         Ok(DriveChildren {
-            node: DriveTreeNode::from(&node),
+            node: DriveTreeNode::new(&node, has_children),
             items: briefs,
         })
     }

@@ -39,6 +39,7 @@ pub async fn tree(
             parent_id: tree.node.parent_id,
             name: tree.node.name.clone(),
             kind: tree.node.kind,
+            has_children: tree.node.has_children,
         },
         items: tree
             .items
@@ -84,6 +85,7 @@ pub async fn children(
             parent_id: children.node.parent_id,
             name: children.node.name.clone(),
             kind: children.node.kind,
+            has_children: children.node.has_children,
         },
         items: children.items.iter().map(admin_payload).collect(),
     };
