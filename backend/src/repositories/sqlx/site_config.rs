@@ -37,6 +37,8 @@ impl SqlxSiteConfigRepository {
             site_name: row_string(row, "site_name")?,
             logo_url: row_opt_string(row, "logo_url")?,
             avatar_url: row_opt_string(row, "avatar_url")?,
+            logo_node_id: row_opt_i64(row, "logo_node_id")?,
+            avatar_node_id: row_opt_i64(row, "avatar_node_id")?,
             slogan: row_opt_string(row, "slogan")?,
             seo_description: row_opt_string(row, "seo_description")?,
             footer_copyright: row_opt_string(row, "footer_copyright")?,
@@ -96,18 +98,21 @@ impl SqlxSiteConfigRepository {
 
         let result = sqlx::query(
             "INSERT INTO site_config \
-             (status, version, site_name, logo_url, avatar_url, slogan, seo_description, \
+             (status, version, site_name, logo_url, avatar_url, logo_node_id, avatar_node_id, \
+              slogan, seo_description, \
               footer_copyright, icp_number, about_md, email, social_links, \
               home_show_blog, home_show_drive, home_blog_count, home_drive_count, \
               published_at, created_at, updated_at) \
-             SELECT ?1, COALESCE(MAX(version), 0) + 1, ?2, ?3, ?4, ?5, ?6, \
-                    ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17 \
+             SELECT ?1, COALESCE(MAX(version), 0) + 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, \
+                    ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?19 \
              FROM site_config",
         )
         .bind(status)
         .bind(&content.site_name)
         .bind(&content.logo_url)
         .bind(&content.avatar_url)
+        .bind(content.logo_node_id)
+        .bind(content.avatar_node_id)
         .bind(&content.slogan)
         .bind(&content.seo_description)
         .bind(&content.footer_copyright)
@@ -133,7 +138,8 @@ impl SqlxSiteConfigRepository {
     /// 读"version 最大的 published"会读到别人的行。
     async fn get_by_id(&self, id: i64) -> AppResult<Option<SiteConfig>> {
         let row = sqlx::query(
-            "SELECT id, status, version, site_name, logo_url, avatar_url, slogan, seo_description, \
+            "SELECT id, status, version, site_name, logo_url, avatar_url, \
+                    logo_node_id, avatar_node_id, slogan, seo_description, \
                     footer_copyright, icp_number, about_md, email, social_links, \
                     home_show_blog, home_show_drive, home_blog_count, home_drive_count, \
                     published_at, created_at, updated_at \
@@ -160,7 +166,8 @@ impl SqlxSiteConfigRepository {
         now: DateTime<Utc>,
     ) -> AppResult<()> {
         sqlx::query(
-            "UPDATE site_config SET site_name = ?, logo_url = ?, avatar_url = ?, slogan = ?, \
+            "UPDATE site_config SET site_name = ?, logo_url = ?, avatar_url = ?, \
+                    logo_node_id = ?, avatar_node_id = ?, slogan = ?, \
                     seo_description = ?, footer_copyright = ?, icp_number = ?, about_md = ?, \
                     email = ?, social_links = ?, home_show_blog = ?, home_show_drive = ?, \
                     home_blog_count = ?, home_drive_count = ?, updated_at = ? \
@@ -169,6 +176,8 @@ impl SqlxSiteConfigRepository {
         .bind(&content.site_name)
         .bind(&content.logo_url)
         .bind(&content.avatar_url)
+        .bind(content.logo_node_id)
+        .bind(content.avatar_node_id)
         .bind(&content.slogan)
         .bind(&content.seo_description)
         .bind(&content.footer_copyright)
@@ -193,7 +202,8 @@ impl SqlxSiteConfigRepository {
 impl SiteConfigRepository for SqlxSiteConfigRepository {
     async fn get_draft(&self) -> AppResult<Option<SiteConfig>> {
         let row = sqlx::query(
-            "SELECT id, status, version, site_name, logo_url, avatar_url, slogan, seo_description, \
+            "SELECT id, status, version, site_name, logo_url, avatar_url, \
+                    logo_node_id, avatar_node_id, slogan, seo_description, \
                     footer_copyright, icp_number, about_md, email, social_links, \
                     home_show_blog, home_show_drive, home_blog_count, home_drive_count, \
                     published_at, created_at, updated_at \
@@ -210,7 +220,8 @@ impl SiteConfigRepository for SqlxSiteConfigRepository {
 
     async fn get_published(&self) -> AppResult<Option<SiteConfig>> {
         let row = sqlx::query(
-            "SELECT id, status, version, site_name, logo_url, avatar_url, slogan, seo_description, \
+            "SELECT id, status, version, site_name, logo_url, avatar_url, \
+                    logo_node_id, avatar_node_id, slogan, seo_description, \
                     footer_copyright, icp_number, about_md, email, social_links, \
                     home_show_blog, home_show_drive, home_blog_count, home_drive_count, \
                     published_at, created_at, updated_at \

@@ -6,6 +6,11 @@
 pub mod auth;
 pub mod config_service;
 pub mod crypto;
+pub mod drive;
+pub mod drive_logo;
+pub mod drive_name;
+pub mod drive_storage;
+pub mod drive_upload;
 pub mod image_dim;
 pub mod setup;
 pub mod site_asset;

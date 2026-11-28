@@ -8,6 +8,8 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+pub mod drive;
+
 /// 管理员账号 ID。
 pub type AdminId = i64;
 /// 会话 ID。
@@ -165,6 +167,12 @@ pub struct SiteConfigContent {
     pub site_name: String,
     pub logo_url: Option<String>,
     pub avatar_url: Option<String>,
+    /// Logo 指向的网盘节点 ID。阶段二启用（数据模型 §2.6）。
+    ///
+    /// 有值时 `logo_url` 由后端按优先级**算出来**，不再直接返回库里存的值。
+    pub logo_node_id: Option<i64>,
+    /// 头像指向的网盘节点 ID。阶段二启用。
+    pub avatar_node_id: Option<i64>,
     pub slogan: Option<String>,
     pub seo_description: Option<String>,
     pub footer_copyright: Option<String>,

@@ -27,7 +27,15 @@ pub fn api_router(state: AppState) -> Router {
         .route(
             "/site-assets/{*path}",
             get(handlers::site_assets::read_asset),
-        );
+        )
+        // 网盘访客侧。剪枝在 service 层完成（SQL 层的递归 CTE）
+        .route("/drive/tree", get(handlers::drive::tree))
+        .route("/drive/nodes/{id}/children", get(handlers::drive::children))
+        // 访客节点详情。路径与 `/drive/nodes/{id}/children` 不冲突 ——
+        // axum 按段数匹配，`{id}/children` 是两段，这里是一段。
+        .route("/drive/nodes/{id}", get(handlers::drive::detail))
+        .route("/drive/files/{id}/download", get(handlers::drive::download))
+        .route("/drive/files/{id}/content", get(handlers::drive::content));
 
     // 后台接口：需管理员
     let admin = Router::new()
@@ -65,10 +73,88 @@ pub fn api_router(state: AppState) -> Router {
             middleware::auth::handle,
         ));
 
+    // 网盘后台。上传路由单独一层：请求体上限比素材大得多（默认 100 MiB）。
+    //
+    // 注意路由顺序：`/admin/drive/nodes/permissions` 必须注册在
+    // `/admin/drive/nodes/{id}/permission` **之前** —— 否则 `{id}` 会把
+    // `permissions` 当成节点 ID 吃掉，批量接口永远匹配不到。
+    let drive_admin = Router::new()
+        .route("/admin/drive/tree", get(handlers::drive_admin::tree))
+        .route(
+            "/admin/drive/nodes/{id}",
+            get(handlers::drive_admin::detail),
+        )
+        .route(
+            "/admin/drive/nodes/{id}/children",
+            get(handlers::drive_admin::children),
+        )
+        .route(
+            "/admin/drive/nodes/{id}/permission",
+            axum::routing::put(handlers::drive_admin::set_permission),
+        )
+        .route(
+            "/admin/drive/nodes/{id}/location",
+            axum::routing::put(handlers::drive_admin::move_node),
+        )
+        .route(
+            "/admin/drive/nodes/{id}",
+            axum::routing::put(handlers::drive_admin::rename),
+        )
+        .route(
+            "/admin/drive/nodes/{id}",
+            axum::routing::delete(handlers::drive_admin::delete),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::auth::handle,
+        ));
+
+    // 批量权限设置。**必须独立成一个 router** ——
+    // 与 `/nodes/{id}/permission` 路径前缀相同但方法不同，
+    // 放在同一个 router 里 axum 会把它们判成冲突。
+    let drive_permission_batch = Router::new()
+        .route(
+            "/admin/drive/nodes/permissions",
+            axum::routing::put(handlers::drive_admin::set_permissions_batch),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::auth::handle,
+        ));
+
+    // 网盘上传：请求体上限单独提高。
+    let drive_upload = Router::new()
+        .route(
+            "/admin/drive/nodes/{id}/upload",
+            post(handlers::drive_admin::upload),
+        )
+        .layer(axum::extract::DefaultBodyLimit::max(
+            state.config().drive_upload_body_limit(),
+        ))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::auth::handle,
+        ));
+
+    // 新建文件夹。
+    let drive_create = Router::new()
+        .route(
+            "/admin/drive/nodes",
+            post(handlers::drive_admin::create_dir),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::auth::handle,
+        ));
+
     Router::new()
         .merge(public)
         .merge(admin)
         .merge(site_asset_upload)
+        .merge(drive_admin)
+        .merge(drive_permission_batch)
+        .merge(drive_upload)
+        .merge(drive_create)
         .with_state(state.clone())
         // 来源校验挂在整个 `/api` 路由上（契约 §4.1）：
         // 公开的写接口（setup/admin、auth/login）同样要校验，

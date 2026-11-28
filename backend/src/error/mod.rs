@@ -80,6 +80,22 @@ pub enum ErrorCode {
     /// 资源不存在或不可见。对不可见资源返回这个码 + 404，不泄露存在性。
     ResourceNotVisible = 30002,
 
+    // ---- 5xxxx 网盘模块 ----
+    /// 网盘节点不存在（后台语义）。
+    NodeNotFound = 50001,
+    /// 同级目录下已存在同名文件或目录。
+    NameConflict = 50002,
+    /// 路径越界。
+    PathOutOfRoot = 50003,
+    /// 该操作不适用于此类型的节点。
+    NodeTypeNotAllowed = 50004,
+    /// 根目录不能执行该操作（改名 / 移动 / 删除 / 设权限）。
+    RootNodeProtected = 50005,
+    /// 不能把节点移动到它自己的子目录下。
+    MoveIntoOwnDescendant = 50006,
+    /// 文件名不合法。
+    InvalidFileName = 50007,
+
     // ---- 6xxxx 配置与系统 ----
     /// 服务端配置缺失或非法。
     ConfigInvalid = 60001,
@@ -118,6 +134,13 @@ impl ErrorCode {
             ErrorCode::AccountLocked => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::Forbidden => StatusCode::FORBIDDEN,
             ErrorCode::ResourceNotVisible => StatusCode::NOT_FOUND,
+            ErrorCode::NodeNotFound => StatusCode::NOT_FOUND,
+            ErrorCode::PathOutOfRoot => StatusCode::NOT_FOUND,
+            ErrorCode::NameConflict => StatusCode::CONFLICT,
+            ErrorCode::NodeTypeNotAllowed
+            | ErrorCode::RootNodeProtected
+            | ErrorCode::MoveIntoOwnDescendant
+            | ErrorCode::InvalidFileName => StatusCode::UNPROCESSABLE_ENTITY,
             ErrorCode::ConfigInvalid | ErrorCode::InternalError => {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
@@ -146,6 +169,13 @@ impl ErrorCode {
             ErrorCode::TokenInvalid => "登录凭证无效，请重新登录",
             ErrorCode::Forbidden => "没有权限执行该操作",
             ErrorCode::ResourceNotVisible => "资源不存在或不可见",
+            ErrorCode::NodeNotFound => "文件或目录不存在",
+            ErrorCode::NameConflict => "同级目录下已存在同名文件或目录",
+            ErrorCode::PathOutOfRoot => "路径越界",
+            ErrorCode::NodeTypeNotAllowed => "该操作不适用于此类型的节点",
+            ErrorCode::RootNodeProtected => "根目录不能执行该操作",
+            ErrorCode::MoveIntoOwnDescendant => "不能把节点移动到它自己的子目录下",
+            ErrorCode::InvalidFileName => "文件名不合法",
             ErrorCode::ConfigInvalid => "服务端配置缺失或非法",
             ErrorCode::DatabaseUnavailable => "数据库连接失败，请检查数据库服务",
             ErrorCode::InternalError => "服务器内部错误，请稍后再试",

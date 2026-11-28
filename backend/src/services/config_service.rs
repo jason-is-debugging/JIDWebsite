@@ -10,27 +10,38 @@ use crate::error::{AppError, ErrorCode};
 use crate::models::{ConfigStatus, HomeSettings, SiteConfig, SiteConfigContent, SocialLink};
 use crate::repositories::sqlx::SqlxSiteConfigRepository;
 use crate::repositories::SiteConfigRepository;
-use crate::services::{crypto, url_check, validation};
+use crate::services::{crypto, drive::DriveService, drive_logo, url_check, validation};
 
 /// 站点配置业务。
 #[derive(Clone)]
 pub struct SiteConfigService {
     pool: SqlitePool,
+    /// 网盘服务 —— 解析 Logo / 头像的网盘节点引用时要用。
+    drive: DriveService,
 }
 
 impl SiteConfigService {
-    pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
+    pub fn new(pool: SqlitePool, drive: DriveService) -> Self {
+        Self { pool, drive }
     }
 
     /// 读已发布配置（前台用）。
     ///
     /// 没发布过返回 `10003` + 404 —— 这是全新部署的正常状态，不是故障。
+    ///
+    /// `logo_url` / `avatar_url` 是**计算值**（数据模型 §5.2）——
+    /// 有 `*_node_id` 时按优先级解析成网盘文件地址。
     pub async fn published(&self) -> Result<SiteConfig, AppError> {
         let repo = SqlxSiteConfigRepository::new(self.pool.clone());
-        repo.get_published().await?.ok_or_else(|| {
+        let mut config = repo.get_published().await?.ok_or_else(|| {
             AppError::business_with(ErrorCode::ResourceNotVisible, "站点配置尚未发布")
-        })
+        })?;
+
+        let (logo, avatar) = self.resolve_asset_urls(&config.content).await?;
+        config.content.logo_url = logo;
+        config.content.avatar_url = avatar;
+
+        Ok(config)
     }
 
     /// 读草稿配置（后台用）。
@@ -39,25 +50,50 @@ impl SiteConfigService {
     pub async fn draft(&self) -> Result<SiteConfig, AppError> {
         let repo = SqlxSiteConfigRepository::new(self.pool.clone());
 
-        if let Some(draft) = repo.get_draft().await? {
-            return Ok(draft);
-        }
+        let mut draft = match repo.get_draft().await? {
+            Some(d) => d,
+            None => {
+                let published = repo.get_published().await?.ok_or_else(|| {
+                    AppError::business_with(ErrorCode::ResourceNotVisible, "站点配置尚未发布")
+                })?;
 
-        let published = repo.get_published().await?.ok_or_else(|| {
-            AppError::business_with(ErrorCode::ResourceNotVisible, "站点配置尚未发布")
-        })?;
+                // 派生一份草稿，不写库 —— 直到前端第一次保存才创建草稿行。
+                let now = Utc::now();
+                SiteConfig {
+                    id: published.id,
+                    status: ConfigStatus::Draft,
+                    version: published.version,
+                    content: published.content,
+                    published_at: None,
+                    created_at: now,
+                    updated_at: now,
+                }
+            }
+        };
 
-        // 派生一份草稿，不写库 —— 直到前端第一次保存才创建草稿行。
-        let now = Utc::now();
-        Ok(SiteConfig {
-            id: published.id,
-            status: ConfigStatus::Draft,
-            version: published.version,
-            content: published.content,
-            published_at: None,
-            created_at: now,
-            updated_at: now,
-        })
+        let (logo, avatar) = self.resolve_asset_urls(&draft.content).await?;
+        draft.content.logo_url = logo;
+        draft.content.avatar_url = avatar;
+
+        Ok(draft)
+    }
+
+    /// 解析 Logo / 头像的最终地址。
+    ///
+    /// 优先级见数据模型 §5.2：有 `*_node_id` 用网盘地址，
+    /// 否则用库里存的 `*_url`，都没有就是 `None`（前端显示文字 Logo）。
+    async fn resolve_asset_urls(
+        &self,
+        content: &SiteConfigContent,
+    ) -> Result<(Option<String>, Option<String>), AppError> {
+        drive_logo::resolve_asset_urls(
+            &self.drive,
+            content.logo_node_id,
+            content.avatar_node_id,
+            content.logo_url.as_deref(),
+            content.avatar_url.as_deref(),
+        )
+        .await
     }
 
     /// 判断草稿是独立编辑的还是从已发布版本派生的。
@@ -76,6 +112,11 @@ impl SiteConfigService {
     pub async fn save_draft(&self, content: &SiteConfigContent) -> Result<SiteConfig, AppError> {
         validate_content(content)?;
 
+        // `logo_node_id` / `avatar_node_id` 有值时必须指向一个**对访客可见**的文件。
+        // 理由：Logo 要展示给所有访客 —— 指向私有节点会让访客看到裂图。
+        // 校验失败报 `10003`（数据模型 §2.6）。
+        self.validate_asset_nodes(content).await?;
+
         let repo = SqlxSiteConfigRepository::new(self.pool.clone());
 
         // 社交链接的 id 由服务端分配 —— 契约 §2.3。
@@ -84,6 +125,27 @@ impl SiteConfigService {
         let content = assign_social_link_ids(content, &existing_ids);
 
         repo.save_draft(&content).await
+    }
+
+    /// 校验 Logo / 头像的网盘节点引用。
+    ///
+    /// 节点必须存在、对访客可见、且是文件。
+    async fn validate_asset_nodes(&self, content: &SiteConfigContent) -> Result<(), AppError> {
+        if content.logo_node_id.is_none() && content.avatar_node_id.is_none() {
+            return Ok(());
+        }
+
+        // 解析一遍就够了 —— 解析函数内部就是"存在 + 可见 + 是文件"的完整校验。
+        drive_logo::resolve_asset_urls(
+            &self.drive,
+            content.logo_node_id,
+            content.avatar_node_id,
+            content.logo_url.as_deref(),
+            content.avatar_url.as_deref(),
+        )
+        .await?;
+
+        Ok(())
     }
 
     /// 读当前草稿（已发布版本也算）里已存在的社交链接 id。

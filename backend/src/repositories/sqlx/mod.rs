@@ -23,6 +23,12 @@ mod site_config;
 
 pub use site_config::SqlxSiteConfigRepository;
 
+mod drive;
+
+pub use drive::{
+    DriveNodeWithPermission, NewDriveNode, PermissionResolution, SqlxDriveRepository, SubtreeStats,
+};
+
 /// 从任意一行取字符串字段。
 pub(super) fn row_string(row: &SqliteRow, col: &str) -> AppResult<String> {
     row.try_get::<String, _>(col)

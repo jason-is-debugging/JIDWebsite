@@ -25,6 +25,10 @@ pub struct PublishedConfigResponse {
     pub site_name: String,
     pub logo_url: Option<String>,
     pub avatar_url: Option<String>,
+    /// Logo 指向的网盘节点 ID。有值时 `logo_url` 是算出来的地址。
+    pub logo_node_id: Option<i64>,
+    /// 头像指向的网盘节点 ID。有值时 `avatar_url` 是算出来的地址。
+    pub avatar_node_id: Option<i64>,
     pub slogan: Option<String>,
     pub seo_description: Option<String>,
     pub footer_copyright: Option<String>,
@@ -49,6 +53,10 @@ pub struct DraftConfigResponse {
     pub site_name: String,
     pub logo_url: Option<String>,
     pub avatar_url: Option<String>,
+    /// Logo 指向的网盘节点 ID。有值时 `logo_url` 是算出来的地址。
+    pub logo_node_id: Option<i64>,
+    /// 头像指向的网盘节点 ID。有值时 `avatar_url` 是算出来的地址。
+    pub avatar_node_id: Option<i64>,
     pub slogan: Option<String>,
     pub seo_description: Option<String>,
     pub footer_copyright: Option<String>,
@@ -70,6 +78,12 @@ pub struct SaveDraftRequest {
     pub logo_url: Option<String>,
     #[serde(default)]
     pub avatar_url: Option<String>,
+    /// Logo 指向的网盘节点 ID。阶段二新增的可选字段（数据模型 §2.6）。
+    #[serde(default)]
+    pub logo_node_id: Option<i64>,
+    /// 头像指向的网盘节点 ID。阶段二新增的可选字段。
+    #[serde(default)]
+    pub avatar_node_id: Option<i64>,
     #[serde(default)]
     pub slogan: Option<String>,
     #[serde(default)]
@@ -176,6 +190,8 @@ pub async fn get_published(State(state): State<AppState>) -> Result<Response, Ap
         site_name: config.content.site_name.clone(),
         logo_url: config.content.logo_url.clone(),
         avatar_url: config.content.avatar_url.clone(),
+        logo_node_id: config.content.logo_node_id,
+        avatar_node_id: config.content.avatar_node_id,
         slogan: config.content.slogan.clone(),
         seo_description: config.content.seo_description.clone(),
         footer_copyright: config.content.footer_copyright.clone(),
@@ -220,6 +236,8 @@ pub async fn get_draft(State(state): State<AppState>) -> Result<Response, AppErr
         site_name: draft.content.site_name.clone(),
         logo_url: draft.content.logo_url.clone(),
         avatar_url: draft.content.avatar_url.clone(),
+        logo_node_id: draft.content.logo_node_id,
+        avatar_node_id: draft.content.avatar_node_id,
         slogan: draft.content.slogan.clone(),
         seo_description: draft.content.seo_description.clone(),
         footer_copyright: draft.content.footer_copyright.clone(),
@@ -250,6 +268,8 @@ pub async fn save_draft(
         site_name: req.site_name,
         logo_url: req.logo_url,
         avatar_url: req.avatar_url,
+        logo_node_id: req.logo_node_id,
+        avatar_node_id: req.avatar_node_id,
         slogan: req.slogan,
         seo_description: req.seo_description,
         footer_copyright: req.footer_copyright,

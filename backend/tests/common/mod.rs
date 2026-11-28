@@ -37,6 +37,12 @@ pub struct TestApp {
     pub db_path: PathBuf,
     /// 本测试专用的存储根目录。
     pub storage_dir: PathBuf,
+    /// 应用自己的连接池。
+    ///
+    /// 测试辅助函数**复用这个池**去读写库，不再另开一个 ——
+    /// 同一个 SQLite 文件开两个池，WAL 模式转换要抢写锁，
+    /// 并行跑时会撞出 SQLITE_BUSY，表现为"数据库连接失败"。
+    pub pool: sqlx::SqlitePool,
 }
 
 /// 创建一个隔离的测试环境。
@@ -60,21 +66,27 @@ pub async fn create_test_app() -> TestApp {
     jid_backend::db::migrate::run_migrations(&pool)
         .await
         .expect("迁移应当成功");
-    let state = AppState::new(pool, config.clone());
+    let state = AppState::new(pool.clone(), config.clone());
     let router = jid_backend::build_router(&config, state);
 
     TestApp {
         router,
         db_path,
         storage_dir,
+        pool,
     }
 }
 
 /// 构造测试用的配置。
+///
+/// **不在这里写环境变量** —— 环境变量是进程级全局状态，多个测试并行时
+/// 互相改写会串味（一个测试把 `DATABASE_URL` 改成别的，另一个测试
+/// 建连接池时读到的就是错的值，导致"数据库连接失败"）。
+///
+/// 必填的环境变量由 [`init_env`] 在进程启动时一次性设好；
+/// 每次调用这里只覆盖 `Config` 的字段。
 fn test_config(db_path: &Path, storage_dir: &Path) -> Config {
-    // 测试不依赖外部环境变量：先把两个必填项填上，再覆盖成测试专用值。
-    std::env::set_var("DATABASE_URL", "sqlite::memory:");
-    std::env::set_var("APP_ORIGIN", TEST_ORIGIN);
+    init_env();
 
     let mut config = Config::from_env().expect("测试配置应当能构造");
 
@@ -83,6 +95,18 @@ fn test_config(db_path: &Path, storage_dir: &Path) -> Config {
     config.allowed_origins = vec![TEST_ORIGIN.to_string()];
     config.storage_dir = storage_dir.to_path_buf();
     config
+}
+
+/// 一次性把必填环境变量设好。
+///
+/// `Config::from_env()` 要求 `DATABASE_URL` 与 `APP_ORIGIN` 存在。
+/// 这里用 `Once` 保证**整个进程只设一次** —— 避免并行测试互相覆盖。
+fn init_env() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        std::env::set_var("DATABASE_URL", "sqlite::memory:");
+        std::env::set_var("APP_ORIGIN", TEST_ORIGIN);
+    });
 }
 
 /// 响应结果。
@@ -161,12 +185,28 @@ pub async fn get(app: &TestApp, path: &str) -> TestResponse {
 
 /// 发一个带 JSON 体的 POST 请求。
 pub async fn post_json(app: &TestApp, path: &str, body: &Value) -> TestResponse {
-    let request = Request::builder()
+    post_json_with_token(app, path, body, None).await
+}
+
+/// 发一个带 JSON 体的 POST 请求，可选带 Bearer token。
+pub async fn post_json_with_token(
+    app: &TestApp,
+    path: &str,
+    body: &Value,
+    token: Option<&str>,
+) -> TestResponse {
+    let mut builder = Request::builder()
         .method("POST")
         .uri(path)
         .header("host", "localhost")
         .header("content-type", "application/json")
-        .header("origin", TEST_ORIGIN)
+        .header("origin", TEST_ORIGIN);
+
+    if let Some(t) = token {
+        builder = builder.header("authorization", format!("Bearer {t}"));
+    }
+
+    let request = builder
         .body(Body::from(body.to_string()))
         .expect("请求应当能构造");
 
@@ -406,6 +446,22 @@ pub async fn delete_with_token_and_origin(
     send(app, request).await
 }
 
+/// 发一个带 Bearer token 的 DELETE 请求。
+///
+/// Origin 用测试白名单里的值 —— 写操作要过来源校验。
+pub async fn delete_with_token(app: &TestApp, path: &str, token: &str) -> TestResponse {
+    let request = Request::builder()
+        .method("DELETE")
+        .uri(path)
+        .header("host", "localhost")
+        .header("origin", TEST_ORIGIN)
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::empty())
+        .expect("请求应当能构造");
+
+    send(app, request).await
+}
+
 /// 发一个 PATCH 请求。
 pub async fn patch_with_token(
     app: &TestApp,
@@ -602,19 +658,26 @@ pub async fn setup_admin_with_username(app: &TestApp, username: &str) -> String 
 }
 
 /// 构造只含数据库连接串的配置。用于测试里直接查库。
+#[allow(dead_code)]
 fn db_only_config(db_path: &Path) -> Config {
     let mut config = test_config(db_path, &std::env::temp_dir());
     config.database.url = format!("sqlite://{}?mode=rwc", db_path.display());
     config
 }
 
+/// 测试用的连接池。
+///
+/// **复用应用自己的池** —— 同一个 SQLite 文件另开一个池，
+/// WAL 模式转换要抢写锁，并行跑时会撞出 SQLITE_BUSY。
+fn pool_of(app: &TestApp) -> sqlx::SqlitePool {
+    app.pool.clone()
+}
+
 /// 查数据库里的管理员账号数。
 ///
 /// 用于验证"初始化只能做一次"—— 不看接口返回，直接看库里到底有几行。
 pub async fn count_admin_accounts(app: &TestApp) -> i64 {
-    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
-        .await
-        .expect("测试数据库应当能连上");
+    let pool = pool_of(app);
 
     sqlx::query("SELECT COUNT(*) AS c FROM admin_account")
         .fetch_one(&pool)
@@ -625,9 +688,7 @@ pub async fn count_admin_accounts(app: &TestApp) -> i64 {
 
 /// 查数据库里的会话行数。
 pub async fn count_sessions(app: &TestApp) -> i64 {
-    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
-        .await
-        .expect("测试数据库应当能连上");
+    let pool = pool_of(app);
 
     sqlx::query("SELECT COUNT(*) AS c FROM admin_session")
         .fetch_one(&pool)
@@ -641,9 +702,7 @@ pub async fn count_sessions(app: &TestApp) -> i64 {
 /// 库里存的是 RFC 3339 字符串，字典序即时间序 ——
 /// 写一个明显更早的时间戳即可。
 pub async fn expire_all_sessions(app: &TestApp) {
-    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
-        .await
-        .expect("测试数据库应当能连上");
+    let pool = pool_of(app);
 
     sqlx::query("UPDATE admin_session SET expires_at = '2000-01-01T00:00:00Z'")
         .execute(&pool)
@@ -656,9 +715,7 @@ pub async fn expire_all_sessions(app: &TestApp) {
 /// 用于验证"库里存的东西"与"接口返回的东西"是否一致 ——
 /// 布尔列存成 INTEGER 而接口漏出 1/0 这类问题，只有直接查库才看得见。
 pub async fn query_one(app: &TestApp, sql: &str) -> sqlx::sqlite::SqliteRow {
-    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
-        .await
-        .expect("测试数据库应当能连上");
+    let pool = pool_of(app);
 
     sqlx::query(sql)
         .fetch_one(&pool)
@@ -668,9 +725,7 @@ pub async fn query_one(app: &TestApp, sql: &str) -> sqlx::sqlite::SqliteRow {
 
 /// 查数据库里的管理员用户名列表（按 id 升序）。
 pub async fn list_admin_usernames(app: &TestApp) -> Vec<String> {
-    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
-        .await
-        .expect("测试数据库应当能连上");
+    let pool = pool_of(app);
 
     sqlx::query("SELECT username FROM admin_account ORDER BY id")
         .fetch_all(&pool)
@@ -683,9 +738,7 @@ pub async fn list_admin_usernames(app: &TestApp) -> Vec<String> {
 
 /// 查数据库里已发布站点配置的条数。
 pub async fn count_published_configs(app: &TestApp) -> i64 {
-    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
-        .await
-        .expect("测试数据库应当能连上");
+    let pool = pool_of(app);
 
     sqlx::query("SELECT COUNT(*) AS c FROM site_config WHERE status = 'published'")
         .fetch_one(&pool)
@@ -696,9 +749,7 @@ pub async fn count_published_configs(app: &TestApp) -> i64 {
 
 /// 查数据库里草稿站点配置的条数。
 pub async fn count_draft_configs(app: &TestApp) -> i64 {
-    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
-        .await
-        .expect("测试数据库应当能连上");
+    let pool = pool_of(app);
 
     sqlx::query("SELECT COUNT(*) AS c FROM site_config WHERE status = 'draft'")
         .fetch_one(&pool)
@@ -709,13 +760,207 @@ pub async fn count_draft_configs(app: &TestApp) -> i64 {
 
 /// 查数据库里登录失败记录的条数。
 pub async fn count_login_attempts(app: &TestApp) -> i64 {
-    let pool = jid_backend::db::build_pool(&db_only_config(&app.db_path).database)
-        .await
-        .expect("测试数据库应当能连上");
+    let pool = pool_of(app);
 
     sqlx::query("SELECT COUNT(*) AS c FROM login_attempt")
         .fetch_one(&pool)
         .await
         .expect("查询应当成功")
         .get::<i64, _>("c")
+}
+
+// ---- 网盘测试夹具 ----
+
+/// 网盘测试树的节点 ID。
+///
+/// 对应契约数据模型文档 §4.3.8 的 12 节点测试树 —— 覆盖全部五种继承场景。
+/// ID 固定，因为迁移里插入的根节点就是 `id=1`，后续节点按插入顺序自增。
+pub mod drive_ids {
+    /// 根目录。`permission = public`。
+    pub const ROOT: i64 = 1;
+    /// `media`，`public`。
+    pub const MEDIA: i64 = 2;
+    /// `images`，`inherit` —— 父级 public → 生效 public。
+    pub const IMAGES: i64 = 3;
+    /// `secret`，`private` —— 自身 private。
+    pub const SECRET: i64 = 4;
+    /// `hidden`，`inherit` —— 祖先链无 private → 生效 public。
+    pub const HIDDEN: i64 = 5;
+    /// `deep`，`private`。
+    pub const DEEP: i64 = 6;
+    /// `free`，`inherit` —— 全链 inherit → 回落 public（默认）。
+    pub const FREE: i64 = 7;
+    /// `a.png`，`public`，父为 `media`（public）→ 生效 public。
+    pub const A_PNG: i64 = 12;
+    /// `b.png`，`inherit`，祖父 `media`（public）→ 生效 public。
+    pub const B_PNG: i64 = 13;
+    /// `c.png`，`public`，父 `secret`（private）→ **被父阻断**。
+    pub const C_PNG: i64 = 14;
+    /// `d.png`，`public`，祖父 `deep`（private）→ **被祖父阻断**。
+    pub const D_PNG: i64 = 15;
+}
+
+/// 在测试库里建出契约 §4.3.8 的 12 节点测试树。
+///
+/// 直接写库（不走接口）—— 这样才能造出"自身标 public 但被 private 祖先阻断"
+/// 这类**接口层面造不出来**的组合（组合 4 与组合 5）。
+///
+/// 磁盘目录同步建出来，保证下载类接口能真的读到文件。
+pub async fn seed_drive_tree(app: &TestApp) {
+    let pool = pool_of(app);
+
+    // (id, parent_id, name, kind, path, permission)
+    let nodes: &[SeedDriveNode] = &[
+        SeedDriveNode::new(1, None, "根目录", "dir", "", "public"),
+        SeedDriveNode::new(2, Some(1), "media", "dir", "media", "public"),
+        SeedDriveNode::new(3, Some(2), "images", "dir", "media/images", "inherit"),
+        SeedDriveNode::new(4, Some(2), "secret", "dir", "media/secret", "private"),
+        SeedDriveNode::new(5, Some(2), "hidden", "dir", "media/hidden", "inherit"),
+        SeedDriveNode::new(6, Some(5), "deep", "dir", "media/hidden/deep", "private"),
+        SeedDriveNode::new(7, Some(1), "free", "dir", "free", "inherit"),
+        SeedDriveNode::new(12, Some(2), "a.png", "file", "media/a.png", "public"),
+        SeedDriveNode::new(
+            13,
+            Some(3),
+            "b.png",
+            "file",
+            "media/images/b.png",
+            "inherit",
+        ),
+        SeedDriveNode::new(14, Some(4), "c.png", "file", "media/secret/c.png", "public"),
+        SeedDriveNode::new(
+            15,
+            Some(6),
+            "d.png",
+            "file",
+            "media/hidden/deep/d.png",
+            "public",
+        ),
+    ];
+
+    for node in nodes {
+        // 根节点由迁移插入（`INSERT OR IGNORE`），这里用同样的语义 ——
+        // 重复执行这个夹具不会因为主键冲突而失败。
+        sqlx::query(
+            "INSERT OR IGNORE INTO drive_node \
+             (id, parent_id, name, kind, path, size, mime, permission, sort_order, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, 0, NULL, ?, 0, '2026-11-27T00:00:00Z', '2026-11-27T00:00:00Z')",
+        )
+        .bind(node.id)
+        .bind(node.parent_id)
+        .bind(node.name)
+        .bind(node.kind)
+        .bind(node.path)
+        .bind(node.permission)
+        .execute(&pool)
+        .await
+        .expect("插入测试节点应当成功");
+    }
+
+    // 磁盘目录同步建出来。
+    let drive_root = app.storage_dir.join("drive");
+    for node in nodes {
+        if node.kind != "dir" {
+            continue;
+        }
+        let dir = if node.path.is_empty() {
+            drive_root.clone()
+        } else {
+            drive_root.join(node.path)
+        };
+        std::fs::create_dir_all(&dir).expect("创建测试目录应当成功");
+    }
+}
+
+/// 网盘测试树的一个节点。
+///
+/// 用具名结构体而不是元组 —— 六元组太长了，读代码时得数位置。
+pub struct SeedDriveNode {
+    pub id: i64,
+    pub parent_id: Option<i64>,
+    pub name: &'static str,
+    pub kind: &'static str,
+    pub path: &'static str,
+    pub permission: &'static str,
+}
+
+impl SeedDriveNode {
+    pub const fn new(
+        id: i64,
+        parent_id: Option<i64>,
+        name: &'static str,
+        kind: &'static str,
+        path: &'static str,
+        permission: &'static str,
+    ) -> Self {
+        Self {
+            id,
+            parent_id,
+            name,
+            kind,
+            path,
+            permission,
+        }
+    }
+}
+
+/// 在测试库里写一个文件节点，并落盘。
+///
+/// 用于测下载 / 内联预览这类需要磁盘上有真实内容的场景。
+pub async fn seed_drive_file(
+    app: &TestApp,
+    id: i64,
+    parent_id: i64,
+    name: &str,
+    path: &str,
+    permission: &str,
+    content: &[u8],
+) {
+    let pool = pool_of(app);
+
+    sqlx::query(
+        "INSERT INTO drive_node \
+         (id, parent_id, name, kind, path, size, mime, permission, sort_order, created_at, updated_at) \
+         VALUES (?, ?, ?, 'file', ?, ?, 'text/plain', ?, 0, '2026-11-27T00:00:00Z', '2026-11-27T00:00:00Z')",
+    )
+    .bind(id)
+    .bind(parent_id)
+    .bind(name)
+    .bind(path)
+    .bind(content.len() as i64)
+    .bind(permission)
+    .execute(&pool)
+    .await
+    .expect("插入测试文件节点应当成功");
+
+    let abs = app.storage_dir.join("drive").join(path);
+    if let Some(parent) = abs.parent() {
+        std::fs::create_dir_all(parent).expect("创建父目录应当成功");
+    }
+    std::fs::write(&abs, content).expect("写入测试文件应当成功");
+}
+
+/// 查库里的 `drive_node` 行数。
+pub async fn count_drive_nodes(app: &TestApp) -> i64 {
+    let pool = pool_of(app);
+
+    sqlx::query("SELECT COUNT(*) AS c FROM drive_node")
+        .fetch_one(&pool)
+        .await
+        .expect("查询应当成功")
+        .get::<i64, _>("c")
+}
+
+/// 直接改库里某个节点的权限标记。
+///
+/// 用于构造接口层面造不出的权限组合。
+pub async fn set_drive_permission_in_db(app: &TestApp, id: i64, permission: &str) {
+    let pool = pool_of(app);
+
+    sqlx::query("UPDATE drive_node SET permission = ? WHERE id = ?")
+        .bind(permission)
+        .bind(id)
+        .execute(&pool)
+        .await
+        .expect("更新权限应当成功");
 }

@@ -5,6 +5,10 @@
 //! **multipart 走另一套上限** —— 站点素材接口有自己的 5 MiB 限制（契约 §3.6.1）。
 //! 这里不能用 JSON 的 1 MiB 卡它，否则素材永远传不上去。
 //! multipart 的实际大小由 service 层在流式落盘时判断。
+//!
+//! **网盘上传路由再单独放宽** —— 阶段二单文件上限 100 MiB（B-27），
+//! 比素材的 8 MiB 大一个数量级。走路径前缀识别，
+//! 只放宽这一条路由，其余接口的限制一律不动。
 
 use axum::extract::Request;
 use axum::middleware::Next;
@@ -20,6 +24,21 @@ pub const DEFAULT_MAX_BODY_BYTES: usize = 1024 * 1024;
 /// 留出余量给 multipart 的头部开销 —— 真正的素材大小上限由
 /// `SITE_ASSET_MAX_SIZE` 在 service 层流式判断。
 pub const MULTIPART_MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+
+/// 网盘上传路由的路径前缀。
+///
+/// 命中这个前缀的请求用 [`DRIVE_UPLOAD_MAX_BODY_BYTES`]，
+/// 其余 multipart 请求仍用 [`MULTIPART_MAX_BODY_BYTES`]。
+pub const DRIVE_UPLOAD_PATH_PREFIX: &str = "/api/admin/drive/nodes/";
+
+/// 网盘上传请求体上限。
+///
+/// 100 MiB 单文件上限（B-27）+ 1 MiB 的 multipart 头部余量。
+///
+/// 这是**编译期常量** —— 运行时真正的单文件上限由 `DRIVE_UPLOAD_MAX_SIZE`
+/// 在 service 层流式判断（`Config::drive_upload_body_limit()`）。
+/// 两处必须一致：中间件负责"太离谱就直接拒"，service 负责"精确判定"。
+pub const DRIVE_UPLOAD_MAX_BODY_BYTES: usize = 101 * 1024 * 1024;
 
 /// 处理请求。
 ///
@@ -38,8 +57,15 @@ pub async fn handle(request: Request, next: Next) -> Result<Response, AppError> 
 
 /// 这条请求该用哪个上限。
 ///
-/// 按 `Content-Type` 判断：multipart 用宽松上限，其余一律按 JSON 上限。
+/// 判定顺序：
+/// 1. 路径命中网盘上传前缀 → 网盘上传上限（最大）
+/// 2. `Content-Type` 是 multipart → 素材 multipart 上限
+/// 3. 其余 → JSON 上限
 pub fn limit_for(request: &Request) -> usize {
+    if is_drive_upload_path(request.uri().path()) {
+        return DRIVE_UPLOAD_MAX_BODY_BYTES;
+    }
+
     let is_multipart = request
         .headers()
         .get(axum::http::header::CONTENT_TYPE)
@@ -52,6 +78,15 @@ pub fn limit_for(request: &Request) -> usize {
     } else {
         DEFAULT_MAX_BODY_BYTES
     }
+}
+
+/// 判断路径是不是网盘上传路由。
+///
+/// 形如 `/api/admin/drive/nodes/{id}/upload`。
+/// 只认**以 `/upload` 结尾**的 —— 网盘的其他后台接口（改名、移动等）
+/// 是 JSON 体，不该跟着放宽。
+pub fn is_drive_upload_path(path: &str) -> bool {
+    path.starts_with(DRIVE_UPLOAD_PATH_PREFIX) && path.ends_with("/upload")
 }
 
 /// 取 `Content-Length`。非 ASCII 或缺失时返回 `None`。
@@ -76,6 +111,14 @@ mod tests {
         Request::builder()
             .uri("/api/test")
             .header("content-type", content_type)
+            .body(axum::body::Body::empty())
+            .unwrap()
+    }
+
+    fn request_with_uri(uri: &str) -> Request {
+        Request::builder()
+            .uri(uri)
+            .header("content-type", "multipart/form-data; boundary=abc")
             .body(axum::body::Body::empty())
             .unwrap()
     }
@@ -126,5 +169,46 @@ mod tests {
             .body(axum::body::Body::empty())
             .unwrap();
         assert_eq!(limit_for(&request), DEFAULT_MAX_BODY_BYTES);
+    }
+
+    #[test]
+    fn drive_upload_path_uses_the_drive_limit() {
+        // 阶段二单文件上限 100 MiB —— 必须比素材的 8 MiB 宽
+        let request = request_with_uri("/api/admin/drive/nodes/12/upload");
+        assert_eq!(limit_for(&request), DRIVE_UPLOAD_MAX_BODY_BYTES);
+        const {
+            assert!(DRIVE_UPLOAD_MAX_BODY_BYTES > MULTIPART_MAX_BODY_BYTES);
+        }
+    }
+
+    #[test]
+    fn other_drive_admin_paths_keep_the_default_limits() {
+        // 网盘的后台改名 / 移动接口是 JSON 体，不该跟着放宽
+        let request = Request::builder()
+            .uri("/api/admin/drive/nodes/12")
+            .header("content-type", "application/json")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(limit_for(&request), DEFAULT_MAX_BODY_BYTES);
+
+        let request = Request::builder()
+            .uri("/api/admin/drive/nodes/12")
+            .header("content-type", "multipart/form-data; boundary=abc")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(limit_for(&request), MULTIPART_MAX_BODY_BYTES);
+    }
+
+    #[test]
+    fn drive_upload_path_detection_is_exact() {
+        assert!(is_drive_upload_path("/api/admin/drive/nodes/1/upload"));
+        assert!(is_drive_upload_path("/api/admin/drive/nodes/999/upload"));
+
+        // 不以 /upload 结尾的不算
+        assert!(!is_drive_upload_path("/api/admin/drive/nodes/1"));
+        assert!(!is_drive_upload_path("/api/admin/drive/nodes/1/children"));
+        // 前缀不对的不算
+        assert!(!is_drive_upload_path("/api/admin/site-assets/1/upload"));
+        assert!(!is_drive_upload_path("/api/drive/files/1/upload"));
     }
 }

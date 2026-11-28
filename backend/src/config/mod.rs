@@ -61,6 +61,11 @@ pub struct Config {
     pub storage_dir: PathBuf,
     /// 站点素材单文件大小上限（字节）。契约 §3.6.1。
     pub site_asset_max_size: usize,
+    /// 网盘单文件大小上限（字节）。契约 §1.8，默认 100 MiB。
+    ///
+    /// 站点素材与网盘是两个东西 —— 素材只收 4 种图片、5 MiB，
+    /// 网盘收任意类型、100 MiB。
+    pub drive_upload_max_size: usize,
     /// JSON 请求体上限（字节）。
     pub max_body_bytes: usize,
     /// 普通接口超时（秒）。
@@ -101,6 +106,8 @@ impl Config {
             storage_dir: PathBuf::from(env_or("STORAGE_DIR", "./storage")),
             // 契约 §五：站点素材单文件上限默认 5 MiB
             site_asset_max_size: parse_or("SITE_ASSET_MAX_SIZE", 5 * 1024 * 1024usize)?,
+            // 契约 §1.8：网盘单文件上限默认 100 MiB（B-27）
+            drive_upload_max_size: parse_or("DRIVE_UPLOAD_MAX_SIZE", 100 * 1024 * 1024usize)?,
             // 契约 §四：JSON 请求体上限 1 MiB
             max_body_bytes: parse_or("MAX_BODY_BYTES", 1024 * 1024usize)?,
             request_timeout_secs: parse_or("REQUEST_TIMEOUT_SECS", 15u64)?,
@@ -120,6 +127,19 @@ impl Config {
     /// 会话有效期对应的 `Max-Age`（秒）。
     pub fn session_max_age(&self) -> i64 {
         self.session_ttl_secs
+    }
+
+    /// 网盘上传路由的请求体上限。
+    ///
+    /// 比单文件上限多留 1 MiB 给 multipart 的头部开销 ——
+    /// 真正的大小限制由 `DRIVE_UPLOAD_MAX_SIZE` 在流式落盘时判断。
+    ///
+    /// 这个值给路由的 `DefaultBodyLimit` 用；中间件里的
+    /// `DRIVE_UPLOAD_MAX_BODY_BYTES` 是同一个数的编译期版本 ——
+    /// 中间件拿不到 `Config`，只能用一个常量。
+    /// 两处不一致会导致"路由放行但中间件拒绝"或反过来。
+    pub fn drive_upload_body_limit(&self) -> usize {
+        self.drive_upload_max_size.saturating_add(1024 * 1024)
     }
 }
 
@@ -248,6 +268,61 @@ mod tests {
     #[test]
     fn parse_value_accepts_valid_value() {
         assert_eq!(parse_value::<u16>("APP_PORT", "8080").unwrap(), 8080);
+    }
+
+    #[test]
+    fn drive_upload_body_limit_leaves_headroom_over_file_limit() {
+        // 路由的 body limit 必须比单文件上限大 ——
+        // multipart 的头部开销要占地方，否则刚好 100 MiB 的文件会被卡掉。
+        let mut config = minimal_config();
+        config.drive_upload_max_size = 100 * 1024 * 1024;
+
+        assert_eq!(
+            config.drive_upload_body_limit(),
+            config.drive_upload_max_size + 1024 * 1024
+        );
+    }
+
+    #[test]
+    fn drive_upload_body_limit_matches_middleware_constant() {
+        // 中间件用的是编译期常量，配置用的是运行时值。
+        // 默认配置下两者必须相等 ——
+        // 不一致会出现"路由放行但中间件拒绝"或反过来。
+        let config = minimal_config();
+
+        assert_eq!(
+            config.drive_upload_body_limit(),
+            crate::middleware::body_limit::DRIVE_UPLOAD_MAX_BODY_BYTES,
+            "配置算出的 body limit 与中间件的常量不一致"
+        );
+    }
+
+    /// 构造一份与运行期无关的最小配置。
+    ///
+    /// **不读环境变量** —— 单元测试不能依赖外部环境：
+    /// 别的测试改一下环境变量，这个测试就挂了。
+    fn minimal_config() -> Config {
+        Config {
+            server_addr: "127.0.0.1:8080".parse().expect("地址应当能解析"),
+            database: DatabaseConfig {
+                url: "sqlite::memory:".to_string(),
+                max_connections: 5,
+                connect_timeout_secs: 10,
+            },
+            bootstrap_admin: None,
+            allowed_origins: vec!["http://localhost:5173".to_string()],
+            static_dir: PathBuf::from("./frontend/dist"),
+            storage_dir: PathBuf::from("./storage"),
+            site_asset_max_size: 5 * 1024 * 1024,
+            drive_upload_max_size: 100 * 1024 * 1024,
+            max_body_bytes: 1024 * 1024,
+            request_timeout_secs: 15,
+            health_timeout_secs: 2,
+            session_ttl_secs: 604800,
+            login_max_attempts: 5,
+            login_lockout_secs: 900,
+            login_window_secs: 900,
+        }
     }
 
     #[test]
