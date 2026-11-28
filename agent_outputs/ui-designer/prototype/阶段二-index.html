@@ -358,9 +358,10 @@ ul{list-style:none}
 /* 访客端移动 */
 .viewport.mobile .drive-page{height:calc(100vh - var(--header-h))}
 .viewport.mobile .mtabs{display:flex}
-.viewport.mobile #view-guest .drive-page>div:last-child{display:block;flex:1;min-height:0}
-.viewport.mobile .drive-tree-col{width:100%;border-right:none}
-.viewport.mobile .drive-main{width:100%}
+/* 移动端：树与内容区改为上下堆叠（垂直），同一时刻只显示一个 */
+.viewport.mobile #view-guest .drive-page>div:last-child{flex-direction:column}
+.viewport.mobile .drive-tree-col{width:100%;flex:1 1 auto;border-right:none}
+.viewport.mobile .drive-main{width:100%;flex:1 1 auto}
 .viewport.mobile .drive-crumb{padding:0 var(--space-4)}
 .viewport.mobile .drive-list{padding:var(--space-3) var(--space-4) var(--space-5)}
 .viewport.mobile .vtable,.viewport.mobile .drive-foot{display:none}
@@ -561,8 +562,14 @@ ul{list-style:none}
    Mock 数据 —— 刻意包含权限六种组合的全部情况
    字段名严格对齐后端契约（snake_case → 前端 camelCase）
    ============================================================ */
+function isMobile(){ return document.getElementById('viewport').clientWidth < 768; }
+
 const MOCK = {
   // 目录树（懒加载：每层按 parent_id 取）
+  // ⚠️ 这是**后台**视角的完整树，含私有分支。
+  //    访客侧用下面的 guestTree（已按权限剪枝）——
+  //    契约要求「访客接口返回的树中不含任何私有节点」，
+  //    私有分支是**整棵剪掉**，不是标灰显示（标灰等于泄露存在性）。
   tree: {
     1: [
       {id:2,  parentId:1, name:'media',         kind:'dir',  hasChildren:true},
@@ -589,12 +596,42 @@ const MOCK = {
     ]
   },
 
+  // 访客侧目录树（已按权限剪枝）
+  //
+  // 与 tree 的差异：
+  //   - id 30 private-stuff 整棵剪掉（自身 private → 祖先阻断）
+  //   - id 31 secret.txt 剪掉（自身 public，但被 private 祖先阻断）
+  //   - id 4  videos 保留 —— 它自身 inherit，但祖先链上 media 是 public
+  //
+  // 契约要求「私有节点根本不进结果集」，不是在结果里标灰。
+  guestTree: {
+    1: [
+      {id:2,  parentId:1, name:'media',      kind:'dir',  hasChildren:true},
+      {id:20, parentId:1, name:'readme.txt', kind:'file', hasChildren:false}
+    ],
+    2: [
+      {id:3,  parentId:2, name:'images',   kind:'dir',  hasChildren:true},
+      {id:4,  parentId:2, name:'videos',   kind:'dir',  hasChildren:true},
+      {id:21, parentId:2, name:'index.md', kind:'file', hasChildren:false}
+    ],
+    3: [
+      {id:12, parentId:3, name:'cover.png',   kind:'file', hasChildren:false},
+      {id:13, parentId:3, name:'diagram.svg', kind:'file', hasChildren:false},
+      {id:14, parentId:3, name:'notes.md',    kind:'file', hasChildren:false}
+    ],
+    4: [
+      {id:22, parentId:4, name:'demo.mp4',  kind:'file', hasChildren:false},
+      {id:23, parentId:4, name:'intro.mp4', kind:'file', hasChildren:false}
+    ]
+  },
+
   // 内容列表（访客侧 DriveNodeBrief —— 无 permission 字段）
   guestChildren: {
     1: [
       {id:2,  parentId:1, name:'media',         kind:'dir',  size:0,     mime:null,         createdAt:'2026-11-27T04:00:00Z', updatedAt:'2026-11-27T04:00:00Z'},
       {id:20, parentId:1, name:'readme.txt',    kind:'file', size:2048,  mime:'text/plain',  createdAt:'2026-11-27T05:10:00Z', updatedAt:'2026-11-27T05:10:00Z'}
     ],
+    // private-stuff（id 30）整个不在访客树里 —— 私有分支整棵剪掉
     2: [
       {id:3,  parentId:2, name:'images',   kind:'dir',  size:0,    mime:null,        createdAt:'2026-11-27T04:00:00Z', updatedAt:'2026-11-27T04:00:00Z'},
       {id:4,  parentId:2, name:'videos',   kind:'dir',  size:0,    mime:null,        createdAt:'2026-11-27T04:00:00Z', updatedAt:'2026-11-27T04:00:00Z'},
@@ -662,6 +699,34 @@ const NAMES = {1:'根目录', 2:'media', 3:'images', 4:'videos', 12:'cover.png',
                31:'secret.txt', 32:'secret.txt'};
 
 /* ============================================================
+   节点类型查询
+   ============================================================
+   kind 是节点的权威类型，不能用「有没有子项」去猜 ——
+   空目录和文件都没有子项，用 hasKids 猜会把两者混为一谈。 */
+const NODE_KIND = {};
+(function buildKindIndex(){
+  const scan=(src)=>{
+    for(const k in src){
+      for(const n of (src[k]||[])) NODE_KIND[n.id]=n.kind;
+    }
+  };
+  scan(MOCK.tree);
+  scan(MOCK.guestChildren);
+  scan(MOCK.admChildren);
+  NODE_KIND[1]='dir';
+})();
+
+/** 取节点类型：'dir' | 'file'。取不到时按文件处理（更保守）。 */
+function nodeKind(id){ return NODE_KIND[id] || 'file'; }
+
+/** 取节点的父目录 id。取不到时回落到根目录。 */
+function nodeParent(id){
+  for(const k in MOCK.tree){ for(const n of (MOCK.tree[k]||[])){ if(n.id===id) return Number(k); } }
+  for(const k in MOCK.guestChildren){ for(const n of (MOCK.guestChildren[k]||[])){ if(n.id===id) return Number(k); } }
+  return 1;
+}
+
+/* ============================================================
    工具
    ============================================================ */
 function fmtSize(b){
@@ -720,7 +785,7 @@ function renderGuestTree(){
 function loadGuestKids(id){
   // 模拟 GET /api/drive/tree?parent_id={id} 的懒加载请求
   setTimeout(()=>{
-    guestState.loaded[id]=MOCK.tree[id]||[];
+    guestState.loaded[id]=MOCK.guestTree[id]||[];
     renderGuestTree();
   },220);
 }
@@ -735,23 +800,33 @@ function buildGuestNode(id,name,parentId,isRoot){
   const wrap=document.createElement('div');
   const row=document.createElement('div');
   row.className='tree-node'+(guestState.current===id?' on':'');
-  const kids=guestState.loaded[id]!==undefined ? guestState.loaded[id] : (MOCK.tree[id]||[]);
-  const hasKids = kids.length>0;
+  const kids=guestState.loaded[id]!==undefined ? guestState.loaded[id] : (MOCK.guestTree[id]||[]);
+  // 类型以 nodeKind 为准：空目录也是 dir，不能靠 hasKids 区分目录与文件
+  const kind = nodeKind(id);
+  const isDir = kind==='dir';
+  const hasKids = isDir && kids.length>0;
   row.innerHTML =
     '<span class="tw'+(guestState.open[id]?' open':'')+(hasKids?'':' leaf')+'">▶</span>'+
-    (id===1?dirIcon(guestState.open[1]):(hasKids||id===1?dirIcon(false):fileIcon(null,name)))+
-    '<span class="tn'+(hasKids?'':' leaf')+'" title="'+name+'">'+name+'</span>';
+    (isDir?dirIcon(guestState.open[id]):fileIcon(null,name))+
+    '<span class="tn'+(isDir?'':' leaf')+'" title="'+name+'">'+name+'</span>';
   row.onclick=(e)=>{
+    // 文件没有子内容，展开箭头无意义
     if(e.target.classList.contains('tw')&&hasKids){
       guestState.open[id]=!guestState.open[id];
       if(guestState.open[id] && guestState.loaded[id]===undefined) loadGuestKids(id);
       renderGuestTree();
       return;
     }
+    // 点击文件 → 跳到它的父目录，而不是把文件当目录渲染出「没有可公开的内容」
+    if(!isDir){
+      visitGuest(nodeParent(id), NAMES[nodeParent(id)]||'根目录');
+      return;
+    }
     visitGuest(id,name);
   };
   wrap.appendChild(row);
-  if(guestState.open[id]){
+  // 文件不渲染子项区
+  if(isDir && guestState.open[id]){
     const box=document.createElement('div'); box.className='tree-kids';
     if(!guestState.loaded[id]){
       const l=document.createElement('div'); l.className='tree-load'; l.textContent='•••'; box.appendChild(l);
@@ -766,15 +841,18 @@ function buildGuestNode(id,name,parentId,isRoot){
 }
 function visitGuest(id,name){
   guestState.current=id;
-  if(name!=='根目录') guestState.stack.push({id:id,name:name});
-  // 模拟懒加载
+  // 只把目录压进路径栈：文件不该出现在路径里
+  if(name!=='根目录' && nodeKind(id)==='dir') guestState.stack.push({id:id,name:name});
+  // 模拟懒加载 —— 只有目录才有子项
   setTimeout(()=>{
-    guestState.loaded[id]=MOCK.tree[id]||[];
-    guestState.open[id]=true;
+    if(nodeKind(id)==='dir'){
+      guestState.loaded[id]=MOCK.guestTree[id]||[];
+      guestState.open[id]=true;
+    }
     renderGuestTree();
     renderGuestCrumb();
     renderGuestList();
-    if(window.innerWidth<768) guestTab('list');
+    if(isMobile()) guestTab('list');
   },180);
 }
 function renderGuestCrumb(){
@@ -832,11 +910,13 @@ function guestEmptyHtml(dirId){
   return '<div class="state-block"><div class="ico">📁</div><div class="t">这个目录是空的</div><div class="d">里面暂时没有可下载的文件。</div></div>';
 }
 function dl(name){ toast('下载 '+name, '原生 <a href> 触发流式下载，不占内存。目标：/api/drive/files/12/download'); }
+/* 以「视口容器实际宽度」判断移动端，而不是 window.innerWidth ——
+   原型是缩放容器，浏览器窗口宽度不等于视口宽度 */
 function guestTab(which){
   document.querySelectorAll('#guestTabs button').forEach(b=>b.classList.toggle('on',b.dataset.gt===which));
   const treeCol=document.getElementById('guestTreeCol');
   const main=document.querySelector('#view-guest .drive-main');
-  if(window.innerWidth<768){
+  if(isMobile()){
     treeCol.style.display = which==='tree'?'flex':'none';
     main.style.display  = which==='list'?'flex':'none';
   }else{
@@ -859,10 +939,14 @@ function buildAdmNode(id,name,parentId){
   const row=document.createElement('div');
   row.className='tree-node'+(admState.current===id?' on':'');
   const known = admState.loaded[id]!==undefined ? admState.loaded[id] : (MOCK.tree[id]||[]);
-  const hasKids = known.length>0;  row.innerHTML =
+  // 类型以 nodeKind 为准：空目录与文件都没有子项，不能靠 hasKids 区分
+  const kind = nodeKind(id);
+  const isDir = kind==='dir';
+  const hasKids = isDir && known.length>0;
+  row.innerHTML =
     '<span class="tw'+(admState.open[id]?' open':'')+(hasKids?'':' leaf')+'">▶</span>'+
-    (hasKids?dirIcon(admState.open[id]):fileIcon(null,name))+
-    '<span class="tn'+(hasKids?'':' leaf')+'" title="'+name+'">'+name+'</span>';
+    (isDir?dirIcon(admState.open[id]):fileIcon(null,name))+
+    '<span class="tn'+(isDir?'':' leaf')+'" title="'+name+'">'+name+'</span>';
   row.onclick=(e)=>{
     if(e.target.classList.contains('tw')&&hasKids){
       admState.open[id]=!admState.open[id];
@@ -870,12 +954,14 @@ function buildAdmNode(id,name,parentId){
       renderAdmTree();
       return;
     }
+    // 后台选中文件是合法的 —— 权限面板要能编辑文件权限。
+    // 但文件不渲染子项区。
     admState.current=id; admState.sel=findAdmNode(id);
     renderAdmTree(); renderAdmList(); renderPermPanel();
-    if(window.innerWidth<768) botTab('file');
+    if(isMobile()) botTab('file');
   };
   wrap.appendChild(row);
-  if(admState.open[id]){
+  if(isDir && admState.open[id]){
     const box=document.createElement('div'); box.className='tree-kids';
     if(admState.loaded[id]===undefined){
       const l=document.createElement('div'); l.className='tree-load'; l.textContent='•••'; box.appendChild(l);
@@ -941,7 +1027,7 @@ function renderAdmList(){
     tr.onclick=()=>{
       admState.sel=findAdmNode(Number(tr.dataset.aid));
       renderAdmList(); renderPermPanel();
-      if(window.innerWidth<768) botTab('perm');
+      if(isMobile()) botTab('perm');
     };
   });
 }
@@ -1229,7 +1315,7 @@ function setVp(v){
 function botTab(which){
   document.querySelectorAll('.bottabs button').forEach(b=>b.classList.toggle('on',b.dataset.bt===which));
   const tree=document.querySelector('.adm-tree'), main=document.querySelector('.adm-main'), perm=document.querySelector('.perm-panel');
-  if(window.innerWidth<768){
+  if(isMobile()){
     tree.style.display  = which==='tree'?'flex':'none';
     main.style.display  = which==='file'?'flex':'none';
     perm.style.display = which==='perm'?'flex':'none';
@@ -1245,7 +1331,7 @@ function openRename(name){
 /* ============================================================
    初始化
    ============================================================ */
-guestState.loaded[1]=MOCK.tree[1];
+guestState.loaded[1]=MOCK.guestTree[1];
 renderGuestTree();
 renderGuestCrumb();
 renderGuestList();
