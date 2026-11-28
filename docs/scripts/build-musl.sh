@@ -24,6 +24,14 @@ export CARGO_HOME="${CARGO_HOME:-$ROOT/.cargo-home}"
 export CARGO_TARGET_DIR="$BACKEND/target-musl"
 export PATH="$CARGO_HOME/bin:$HOME/zig:$PATH"
 
+# ⚠️ RUSTUP_HOME 必须显式指向真实 toolchain 所在处 ——
+#    .cargo-home/bin/ 里的 cargo/rustc 都是指向 rustup 的软链，
+#    而 toolchain 装在 ~/.rustup 下。
+#    不设这个变量时 rustup 会找不到 toolchain，
+#    报「could not choose a version of rustup to run」，
+#    musl target 也就用不上（脚本的检查会直接退出）。
+export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+
 # zig 作 C 编译器与链接器
 export ZIG_TARGET=x86_64-linux-musl
 export CC_x86_64_unknown_linux_musl="$SCRIPTS/zig-cc"

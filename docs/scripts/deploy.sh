@@ -56,7 +56,12 @@ log "2/8 交叉编译后端（musl 静态）"
 cd "$ROOT/backend"
 export CARGO_HOME="${CARGO_HOME:-$ROOT/.cargo-home}"
 export CARGO_TARGET_DIR="$ROOT/backend/target-musl"
-export PATH="$CARGO_HOME/bin:$HOME/zig17:$PATH"
+export PATH="$CARGO_HOME/bin:$HOME/zig:$PATH"
+# ⚠️ RUSTUP_HOME 必须显式指向真实 toolchain 所在处 ——
+#    .cargo-home/bin/ 里的 cargo/rustc 都是指向 rustup 的软链，
+#    而 toolchain 装在 ~/.rustup 下。
+#    不设这个变量时 rustup 找不到 toolchain，musl target 用不上。
+export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
 # Rust 的 musl target 自带完整工具链，不需要 zig
 # 显式指定两个 bin —— reset-admin 必须与 jid-backend 同版本，
 # 否则旧工具会因为不认识新迁移而启动失败
