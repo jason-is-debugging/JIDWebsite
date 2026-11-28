@@ -41,7 +41,7 @@ log "1/8 服务器环境"
 ssh_r "set -e
   apt-get update -qq
   apt-get install -y -qq nginx rsync
-  mkdir -p ${REMOTE}/{bin,dist,data,storage/site,logs}
+  mkdir -p ${REMOTE}/{bin,dist,data,storage/site,storage/drive,logs}
   id -u jid >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin -d ${REMOTE} jid
   chown -R jid:jid ${REMOTE}
   # nginx 要能穿越 /opt/jid 读 dist，但不能列目录（711 而非 755）
