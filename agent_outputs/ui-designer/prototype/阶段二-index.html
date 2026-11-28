@@ -1,0 +1,1264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JID Website · 阶段二 云盘模块界面原型</title>
+<style>
+/* ============================================================
+   JID Website 阶段二 云盘模块 可点击原型
+   CSS 变量与组件样式 100% 复用 阶段一-index.html
+   仅新增网盘相关样式（新增色 --color-blocked 已标注）
+   ============================================================ */
+:root{
+  --color-primary:#4F46E5; --color-primary-hover:#3F38B7;
+  --color-primary-light-3:#847EED; --color-primary-light-5:#A7A3F2;
+  --color-primary-light-7:#CAC8F7; --color-primary-light-8:#D7DAFA; --color-primary-light-9:#EEECFD;
+  --color-accent:#0EA5A4; --color-accent-light-9:#E8F0F2;
+  --color-success:#67C23A; --color-success-light-9:#F0F9EB;
+  --color-warning:#E6A23C; --color-warning-light-9:#FDF6EC;
+  --color-danger:#F56C6C;  --color-danger-light-9:#FEF0F0;
+  --color-info:#909399;    --color-info-light-9:#F4F4F5;
+  --color-inherit:#409EFF;
+  /* ★ 阶段二新增：阻断紫（唯一新增色值，用于"自身标记与实际生效不一致"） */
+  --color-blocked:#7C4DFF; --color-blocked-light-9:#F2EEFF;
+  --bg-base:#F7F8FA; --bg-surface:#FFFFFF; --bg-subtle:#F2F3F5; --bg-elevated:#FFFFFF;
+  --border-light:#E4E7ED; --border:#DCDFE6; --border-strong:#C0C4CC; --border-lighter:#EBEDF0;
+  --text-primary:#303133; --text-regular:#606266; --text-secondary:#909399;
+  --text-placeholder:#A8ABB2; --text-inverse:#FFFFFF;
+  --font-sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','Noto Sans SC',sans-serif;
+  --font-mono:'JetBrains Mono','Fira Code','SF Mono',Menlo,Consolas,'PingFang SC',monospace;
+  --radius-sm:4px; --radius-md:8px; --radius-lg:12px;
+  --shadow-1:0 1px 2px rgba(16,24,40,.05);
+  --shadow-2:0 4px 16px rgba(16,24,40,.08);
+  --shadow-3:0 12px 40px rgba(16,24,40,.16);
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px; --space-6:32px; --space-7:48px; --space-8:64px;
+  --content-max:1120px; --reading-max:720px; --sidebar-w:224px;
+  --header-h:64px; --admin-header-h:56px;
+  --dur-fast:120ms; --dur-base:200ms; --dur-slow:320ms;
+  --ease-std:cubic-bezier(.4,0,.2,1); --ease-emph:cubic-bezier(.2,0,0,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{font-family:var(--font-sans);font-size:14px;line-height:22px;color:var(--text-regular);background:var(--bg-base)}
+button{font-family:inherit;font-size:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,textarea{font-family:inherit;font-size:inherit}
+a{color:var(--color-primary);text-decoration:none}
+ul{list-style:none}
+:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px;border-radius:var(--radius-sm)}
+
+/* ---------- 评审外壳 ---------- */
+.review-bar{position:sticky;top:0;z-index:3000;background:#1F2430;color:#E6E8EC;padding:8px 16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:12px;line-height:18px}
+.review-bar strong{color:#fff;font-weight:600}
+.review-bar .rb-title{margin-right:4px}
+.rb-group{display:flex;align-items:center;gap:4px}
+.rb-btn{padding:4px 10px;border-radius:var(--radius-sm);background:rgba(255,255,255,.08);color:#C9CED8;font-size:12px;line-height:18px;transition:background var(--dur-fast) var(--ease-std)}
+.rb-btn:hover{background:rgba(255,255,255,.18)}
+.rb-btn.on{background:var(--color-primary);color:#fff}
+.rb-hint{margin-left:auto;color:#8B93A3}
+.rb-note{width:100%;color:#8B93A3}
+
+/* ---------- 视口容器 ---------- */
+.viewport{background:var(--bg-base);min-height:560px;margin:16px auto 40px;border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--shadow-2);transition:max-width var(--dur-base) var(--ease-std);max-width:1280px;position:relative}
+.viewport.mobile{max-width:375px}
+.viewport.mobile .only-desktop{display:none!important}
+.viewport:not(.mobile) .only-mobile{display:none!important}
+
+/* ---------- 通用元素（阶段一原样） ---------- */
+.container{max-width:var(--content-max);margin:0 auto;padding:0 var(--space-5)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);height:40px;padding:0 var(--space-5);border-radius:var(--radius-md);font-size:14px;font-weight:500;transition:all var(--dur-fast) var(--ease-std);white-space:nowrap}
+.btn.primary{background:var(--color-primary);color:#fff}
+.btn.primary:hover{background:var(--color-primary-hover)}
+.btn.default{background:var(--bg-surface);color:var(--text-regular);border:1px solid var(--border)}
+.btn.default:hover{border-color:var(--border-strong);color:var(--text-primary)}
+.btn.ghost{background:transparent;color:var(--color-primary);padding:0 var(--space-2)}
+.btn.ghost:hover{background:var(--color-primary-light-9)}
+.btn.sm{height:32px;padding:0 var(--space-3);font-size:13px}
+.btn.block{width:100%}
+.btn.danger{background:var(--color-danger);color:#fff}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.card{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:var(--space-5)}
+.card:hover{border-color:var(--border)}
+.tag{display:inline-flex;align-items:center;height:22px;padding:0 var(--space-2);border-radius:var(--radius-sm);font-size:12px;line-height:18px;font-weight:500;border:1px solid transparent;gap:3px;white-space:nowrap}
+.tag.success{background:var(--color-success-light-9);color:#529b2e;border-color:#c2e7b0}
+.tag.warning{background:var(--color-warning-light-9);color:#b88230;border-color:#f5dab1}
+.tag.info{background:var(--color-info-light-9);color:#73767a;border-color:#dcdfe6}
+.tag.primary{background:var(--color-primary-light-9);color:var(--color-primary);border-color:var(--color-primary-light-7)}
+/* ★ 阶段二新增：阻断紫标签 */
+.tag.blocked{background:var(--color-blocked-light-9);color:var(--color-blocked);border-color:#ddd0ff}
+.h2{font-size:24px;line-height:32px;font-weight:600;color:var(--text-primary)}
+.h3{font-size:20px;line-height:28px;font-weight:600;color:var(--text-primary)}
+.h1{font-size:28px;line-height:36px;font-weight:600;color:var(--text-primary)}
+.caption{font-size:13px;line-height:20px;color:var(--text-secondary)}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-6)}
+.section-head .link{font-size:13px;color:var(--color-primary)}
+.section-head .link:hover{text-decoration:underline}
+.divider{height:1px;background:var(--border-lighter);margin:var(--space-6) 0}
+
+/* ---------- 前台顶栏（阶段一原样） ---------- */
+.front-header{position:sticky;top:0;z-index:100;height:var(--header-h);background:rgba(255,255,255,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--border-light)}
+.front-header .inner{max-width:var(--content-max);margin:0 auto;padding:0 var(--space-5);height:100%;display:flex;align-items:center;gap:var(--space-6)}
+.logo{display:flex;align-items:center;gap:var(--space-2);font-weight:600;font-size:14px;color:var(--text-primary)}
+.logo .mark{width:26px;height:26px;border-radius:var(--radius-sm);background:linear-gradient(135deg,var(--color-primary),var(--color-accent));display:grid;place-items:center;color:#fff;font-size:13px;font-weight:700}
+.nav{display:flex;align-items:center;gap:var(--space-5);margin-left:var(--space-4)}
+.nav a{font-size:14px;color:var(--text-regular);padding:var(--space-2) 0;position:relative}
+.nav a:hover{color:var(--color-primary)}
+.nav a.on{color:var(--color-primary);font-weight:500}
+.nav a.on::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--color-primary);border-radius:2px}
+.header-right{margin-left:auto;display:flex;align-items:center;gap:var(--space-3)}
+.hamburger{display:none;width:36px;height:36px;place-items:center;border-radius:var(--radius-md)}
+.hamburger:hover{background:var(--bg-subtle)}
+.mobile-logo{position:absolute;left:50%;transform:translateX(-50%);display:none}
+
+/* ---------- 三态（阶段一原样） ---------- */
+.state-block{display:flex;flex-direction:column;align-items:center;text-align:center;padding:var(--space-8) var(--space-4);gap:var(--space-2)}
+.state-block .ico{width:48px;height:48px;border-radius:50%;background:var(--bg-subtle);display:grid;place-items:center;color:var(--text-placeholder);font-size:22px;margin-bottom:var(--space-2)}
+.state-block.err .ico{background:var(--color-danger-light-9);color:var(--color-danger)}
+.state-block .t{font-size:16px;line-height:28px;font-weight:600;color:var(--text-primary)}
+.state-block .d{font-size:14px;color:var(--text-secondary);max-width:420px}
+.state-block .btn{margin-top:var(--space-3)}
+.skel{background:var(--bg-subtle);border-radius:var(--radius-sm);position:relative;overflow:hidden}
+.skel::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent);animation:shimmer 1.2s linear infinite}
+@keyframes shimmer{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+.skel-line{height:12px;margin-bottom:var(--space-2)}
+.skel-title{height:18px;width:40%;margin-bottom:var(--space-3)}
+
+/* ---------- 后台（阶段一原样） ---------- */
+.admin{display:flex;min-height:100%;background:var(--bg-base)}
+.admin-side{width:var(--sidebar-w);flex:none;background:var(--bg-subtle);border-right:1px solid var(--border-lighter);display:flex;flex-direction:column;position:sticky;top:0;height:100%}
+.admin-brand{height:var(--admin-header-h);display:flex;align-items:center;gap:var(--space-2);padding:0 var(--space-4);font-weight:600;font-size:16px;color:var(--text-primary);border-bottom:1px solid var(--border-lighter)}
+.admin-brand .mark{width:24px;height:24px;border-radius:var(--radius-sm);background:linear-gradient(135deg,var(--color-primary),var(--color-accent));display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700}
+.admin-nav{flex:1;overflow:auto;padding:var(--space-3) var(--space-2)}
+.admin-group{font-size:12px;color:var(--text-secondary);padding:var(--space-3) var(--space-3) var(--space-2);font-weight:500}
+.admin-item{display:flex;align-items:center;gap:var(--space-3);height:40px;padding:0 var(--space-3);border-radius:var(--radius-md);color:var(--text-regular);font-size:14px;cursor:pointer;position:relative}
+.admin-item:hover{background:rgba(0,0,0,.04);color:var(--text-primary)}
+.admin-item.on{background:var(--color-primary-light-9);color:var(--color-primary);font-weight:500}
+.admin-item.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--color-primary)}
+.admin-side .foot{padding:var(--space-3) var(--space-4);border-top:1px solid var(--border-lighter);font-size:12px;color:var(--text-placeholder)}
+.admin-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.admin-header{height:var(--admin-header-h);background:var(--bg-surface);border-bottom:1px solid var(--border-light);display:flex;align-items:center;padding:0 var(--space-5);gap:var(--space-3);position:sticky;top:0;z-index:50}
+.crumb{font-size:13px;color:var(--text-secondary)}
+.crumb b{color:var(--color-primary);font-weight:500}
+.admin-header .right{margin-left:auto;display:flex;align-items:center;gap:var(--space-3)}
+.admin-content{padding:var(--space-5);flex:1}
+.admin-actions{position:sticky;top:var(--admin-header-h);background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-5);z-index:40}
+.admin-actions .spacer{margin-left:auto}
+
+/* ---------- 表格（阶段一原样，后台紧凑行高） ---------- */
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{background:var(--bg-subtle);color:var(--text-regular);font-weight:500;text-align:left;padding:var(--space-1) var(--space-3);border-bottom:1px solid var(--border-light);font-size:13px;height:32px}
+.tbl td{padding:var(--space-1) var(--space-3);border-bottom:1px solid var(--border-lighter);height:32px;color:var(--text-regular);vertical-align:middle}
+.tbl tr:last-child td{border-bottom:none}
+.tbl .row-act{color:var(--color-primary);font-size:13px;cursor:pointer}
+.tbl .row-act.danger{color:var(--color-danger)}
+.tbl tr.sel td{background:var(--color-primary-light-9)}
+.tbl td.perm-cell{white-space:nowrap}
+.tbl td.name-cell{white-space:nowrap}
+.tbl td.name-cell .path{display:block;font-size:12px;line-height:16px;color:var(--text-placeholder)}
+.tbl td.op-cell{text-align:right;white-space:nowrap}
+.tbl td.op-cell .row-act + .row-act{margin-left:var(--space-3)}
+.tbl td .cb{width:14px;height:14px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);display:inline-block;vertical-align:middle;cursor:pointer}
+.tbl td .cb.on{background:var(--color-primary);border-color:var(--color-primary);position:relative}
+.tbl td .cb.on::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+
+/* ============================================================
+   ★ 阶段二新增样式：网盘
+   ============================================================ */
+
+/* ---------- 图标（内联 SVG 风格统一，线宽 1.6px） ---------- */
+.ico-svg{width:16px;height:16px;flex:none;vertical-align:middle}
+.ico-dir{color:var(--color-primary)}
+.ico-file{color:var(--text-secondary)}
+
+/* ---------- 访客网盘页：双栏 ---------- */
+.drive-page{height:calc(100vh - var(--header-h));min-height:560px;display:flex;flex-direction:column}
+.drive-tree-col{width:260px;flex:none;border-right:1px solid var(--border-lighter);background:var(--bg-surface);display:flex;flex-direction:column}
+.drive-tree-head{padding:var(--space-4) var(--space-4) var(--space-3);border-bottom:1px solid var(--border-lighter)}
+.drive-tree-head .t{font-size:20px;line-height:28px;font-weight:600;color:var(--text-primary)}
+.drive-tree-head .d{font-size:13px;line-height:20px;color:var(--text-secondary)}
+.drive-tree-body{flex:1;overflow:auto;padding:var(--space-3) var(--space-2)}
+.drive-main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg-base)}
+.drive-crumb{height:44px;flex:none;display:flex;align-items:center;gap:var(--space-2);padding:0 var(--space-5);background:var(--bg-surface);border-bottom:1px solid var(--border-lighter);overflow-x:auto;white-space:nowrap;font-size:13px;color:var(--text-secondary)}
+.drive-crumb .sepc{color:var(--text-placeholder)}
+.drive-crumb a{color:var(--text-secondary);cursor:pointer}
+.drive-crumb a:hover{color:var(--color-primary)}
+.drive-crumb .cur{color:var(--text-primary);font-weight:500}
+.drive-crumb .up{margin-left:auto;color:var(--color-primary);font-size:13px;flex:none}
+.drive-list{flex:1;overflow:auto;padding:var(--space-4) var(--space-5) var(--space-6)}
+.drive-foot{height:40px;flex:none;display:flex;align-items:center;padding:0 var(--space-5);background:var(--bg-surface);border-top:1px solid var(--border-lighter);font-size:13px;color:var(--text-secondary)}
+
+/* 访客文件表 */
+.vtable{width:100%;border-collapse:collapse}
+.vtable th{background:var(--bg-subtle);color:var(--text-regular);font-weight:500;text-align:left;padding:0 var(--space-3);height:32px;font-size:13px;border-bottom:1px solid var(--border-light)}
+.vtable th:first-child{padding-left:var(--space-4)}
+.vtable th:last-child{text-align:right;padding-right:var(--space-4)}
+.vtable td{padding:0 var(--space-3);height:40px;border-bottom:1px solid var(--border-lighter);font-size:14px}
+.vtable td:first-child{padding-left:var(--space-4)}
+.vtable td:last-child{text-align:right;padding-right:var(--space-4);width:80px}
+.vtable tr{cursor:default}
+.vtable tr:hover td{background:var(--bg-surface)}
+.vtable tr.sel td{background:var(--color-primary-light-9)}
+.vtable .fname{display:inline-flex;align-items:center;gap:var(--space-2);color:var(--text-primary)}
+.vtable .fsize{font-size:13px;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.vtable .ftime{font-size:13px;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.vtable .dl{font-size:13px;color:var(--color-primary);cursor:pointer}
+.vtable .dl:hover{text-decoration:underline}
+
+/* ---------- 目录树 ---------- */
+.tree{font-size:14px}
+.tree-node{display:flex;align-items:center;gap:var(--space-2);height:32px;padding:0 var(--space-2);border-radius:var(--radius-md);cursor:pointer;position:relative}
+.tree-node:hover{background:var(--bg-subtle)}
+.tree-node.on{background:var(--color-primary-light-9);color:var(--color-primary);font-weight:500}
+.tree-node .tw{width:16px;height:16px;flex:none;display:grid;place-items:center;color:var(--text-placeholder);font-size:10px;transition:transform var(--dur-fast) var(--ease-std)}
+.tree-node .tw.open{transform:rotate(90deg)}
+.tree-node .tw.leaf{visibility:hidden}
+.tree-node .tn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree-node .tn.leaf{color:var(--text-regular)}
+.tree-node.on .tn.leaf{color:var(--color-primary)}
+.tree-kids{margin-left:var(--space-4);border-left:1px dashed var(--border-lighter);padding-left:var(--space-2)}
+.tree-load{padding:var(--space-2) 0 var(--space-2) var(--space-6);font-size:12px;color:var(--text-placeholder);letter-spacing:2px}
+
+/* ---------- 后台三栏 ---------- */
+.admin-drive{display:flex;height:calc(100vh - var(--admin-header-h));min-height:520px}
+.adm-tree{width:260px;flex:none;border-right:1px solid var(--border-lighter);background:var(--bg-surface);display:flex;flex-direction:column;overflow:auto}
+.adm-main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg-base)}
+.adm-actions{position:sticky;top:0;background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);display:flex;align-items:center;gap:var(--space-3);margin:var(--space-4) var(--space-4) 0;z-index:20}
+.adm-actions .spacer{margin-left:auto}
+.adm-crumb{height:40px;flex:none;display:flex;align-items:center;gap:var(--space-2);padding:0 var(--space-4);font-size:13px;color:var(--text-secondary);overflow-x:auto;white-space:nowrap}
+.adm-crumb .sepc{color:var(--text-placeholder)}
+.adm-crumb a{color:var(--text-secondary);cursor:pointer}
+.adm-crumb a:hover{color:var(--color-primary)}
+.adm-crumb .cur{color:var(--text-primary);font-weight:500}
+.adm-list{flex:1;overflow:auto;padding:0 var(--space-4) var(--space-6)}
+.adm-list .tbl{border:1px solid var(--border-light);border-radius:var(--radius-md);overflow:hidden;background:var(--bg-surface)}
+
+/* ---------- 权限面板（后台右栏 320px） ---------- */
+.perm-panel{width:320px;flex:none;border-left:1px solid var(--border-lighter);background:var(--bg-surface);display:flex;flex-direction:column;overflow:auto}
+.perm-panel.empty .pe{color:var(--text-secondary);font-size:13px;line-height:22px;text-align:center;padding:var(--space-8) var(--space-4)}
+.perm-panel.empty .pe .big{width:48px;height:48px;border-radius:50%;background:var(--bg-subtle);display:grid;place-items:center;color:var(--text-placeholder);font-size:22px;margin:0 auto var(--space-3)}
+.perm-head{padding:var(--space-4);border-bottom:1px solid var(--border-lighter)}
+.perm-head .nm{display:flex;align-items:center;gap:var(--space-2);font-size:16px;line-height:24px;font-weight:600;color:var(--text-primary);word-break:break-all}
+.perm-head .pth{font-size:12px;line-height:18px;color:var(--text-placeholder);margin-top:var(--space-1);word-break:break-all;font-family:var(--font-mono)}
+.perm-sec{padding:var(--space-4);border-bottom:1px solid var(--border-lighter)}
+.perm-sec .lbl{font-size:12px;line-height:18px;color:var(--text-secondary);font-weight:500;margin-bottom:var(--space-3);display:flex;align-items:center;gap:var(--space-2)}
+.perm-sec .lbl .hint{font-weight:400;color:var(--text-placeholder)}
+/* 三选一分段控件 */
+.perm-seg{display:flex;gap:var(--space-1);background:var(--bg-subtle);border-radius:var(--radius-md);padding:2px}
+.perm-seg button{flex:1;height:32px;border-radius:var(--radius-sm);font-size:13px;color:var(--text-regular);display:flex;align-items:center;justify-content:center;gap:4px;transition:all var(--dur-fast) var(--ease-std)}
+.perm-seg button:hover:not(.on){background:rgba(255,255,255,.7)}
+.perm-seg button.on{background:var(--bg-surface);color:var(--color-primary);font-weight:500;box-shadow:var(--shadow-1)}
+.perm-seg button:disabled{opacity:.5;cursor:not-allowed}
+.perm-hint{font-size:12px;line-height:18px;color:var(--text-secondary);margin-top:var(--space-2)}
+.perm-effective{border-radius:var(--radius-md);padding:var(--space-3);display:flex;align-items:center;gap:var(--space-2);font-size:14px;line-height:22px}
+.perm-effective.pub{background:var(--color-success-light-9);color:#529b2e}
+.perm-effective.priv{background:var(--color-warning-light-9);color:#b88230}
+.perm-effective.blk{background:var(--color-blocked-light-9);color:var(--color-blocked)}
+.perm-source{font-size:13px;line-height:22px;color:var(--text-regular);display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap}
+.perm-source .src-link{color:var(--color-primary);cursor:pointer;border-bottom:1px dashed var(--color-primary-light-3)}
+.perm-source .src-link:hover{color:var(--color-primary-hover)}
+.perm-warn{background:var(--color-blocked-light-9);border-left:3px solid var(--color-blocked);border-radius:var(--radius-md);padding:var(--space-3);font-size:13px;line-height:22px;color:var(--text-regular)}
+.perm-warn .wt{font-weight:600;color:var(--color-blocked);display:block;margin-bottom:var(--space-1)}
+.perm-warn .wacts{display:flex;gap:var(--space-2);margin-top:var(--space-3);flex-wrap:wrap}
+.perm-warn .wacts .btn{height:28px;font-size:12px;padding:0 var(--space-3)}
+.perm-anc{font-size:12px;line-height:20px;color:var(--text-secondary);display:flex;flex-wrap:wrap;gap:var(--space-1);align-items:center}
+.perm-anc a{color:var(--color-primary);cursor:pointer}
+.perm-foot{padding:var(--space-4);margin-top:auto;border-top:1px solid var(--border-lighter)}
+.perm-foot .btn{width:100%}
+.perm-foot .note{font-size:12px;line-height:18px;color:var(--text-placeholder);margin-top:var(--space-2);text-align:center}
+
+/* ---------- 弹窗（阶段一原样） ---------- */
+.modal-mask{position:absolute;inset:0;background:rgba(16,24,40,.55);z-index:1500;display:none;align-items:center;justify-content:center;padding:var(--space-4)}
+.modal-mask.on{display:flex}
+.modal{width:480px;background:var(--bg-surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-3);overflow:hidden;animation:modalIn var(--dur-base) var(--ease-emph);max-height:90%;display:flex;flex-direction:column}
+.modal.wide{width:560px}
+@keyframes modalIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.modal-head{padding:var(--space-4) var(--space-5);border-bottom:1px solid var(--border-light);display:flex;align-items:center;font-weight:600;color:var(--text-primary)}
+.modal-head .x{margin-left:auto;color:var(--text-secondary);font-size:18px;line-height:1;cursor:pointer}
+.modal-body{padding:var(--space-5);overflow:auto}
+.modal-foot{padding:var(--space-4) var(--space-5);border-top:1px solid var(--border-light);display:flex;justify-content:flex-end;gap:var(--space-3)}
+.warn-box{background:var(--color-warning-light-9);border-left:3px solid var(--color-warning);border-radius:var(--radius-md);padding:var(--space-4);font-size:13px;line-height:22px;color:var(--text-regular);margin-bottom:var(--space-5)}
+.warn-box b{color:var(--text-primary);display:block;margin-bottom:var(--space-1)}
+.alert-err{background:var(--color-danger-light-9);border:1px solid #fbc4c4;border-radius:var(--radius-md);padding:var(--space-3) var(--space-4);font-size:13px;color:var(--text-regular);margin-bottom:var(--space-4)}
+.field{margin-bottom:var(--space-4)}
+.field label{display:block;font-size:14px;color:var(--text-regular);margin-bottom:var(--space-2);font-weight:500}
+.field label .req{color:var(--color-danger);margin-left:2px}
+.field input{width:100%;height:40px;padding:0 var(--space-3);border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--bg-surface);color:var(--text-primary)}
+.field input:focus{outline:none;border-color:var(--color-primary);box-shadow:0 0 0 2px var(--color-primary-light-7)}
+.field .hint{font-size:12px;line-height:18px;color:var(--text-secondary);margin-top:var(--space-2)}
+.field .err{font-size:12px;line-height:18px;color:var(--color-danger);margin-top:var(--space-2)}
+.checkbox-row{display:flex;align-items:center;gap:var(--space-2);font-size:14px;color:var(--text-regular);margin-top:var(--space-4)}
+.checkbox-row .cb{width:16px;height:16px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);flex:none;cursor:pointer;position:relative;background:var(--bg-surface)}
+.checkbox-row .cb.on{background:var(--color-primary);border-color:var(--color-primary)}
+.checkbox-row .cb.on::after{content:"";position:absolute;left:5px;top:2px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.del-stat{display:flex;gap:var(--space-5);padding:var(--space-3) 0;border-top:1px dashed var(--border);border-bottom:1px dashed var(--border);margin:var(--space-3) 0}
+.del-stat .st .n{font-size:16px;line-height:24px;font-weight:600;color:var(--text-primary);font-variant-numeric:tabular-nums}
+.del-stat .st .l{font-size:12px;line-height:18px;color:var(--text-secondary)}
+.info-box{background:var(--color-info-light-9);border-left:3px solid var(--color-info);border-radius:var(--radius-md);padding:var(--space-3);font-size:13px;line-height:22px;color:var(--text-regular)}
+
+/* 上传弹窗 */
+.drop-zone{border:1px dashed var(--border);border-radius:var(--radius-md);min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-2);color:var(--text-placeholder);font-size:13px;background:var(--bg-surface);cursor:pointer;text-align:center}
+.drop-zone:hover{border-color:var(--color-primary);color:var(--color-primary)}
+.drop-zone .up{font-size:26px;line-height:1}
+.up-item{border:1px solid var(--border-light);border-radius:var(--radius-md);padding:var(--space-3)}
+.up-item .top{display:flex;align-items:center;gap:var(--space-2);font-size:14px;color:var(--text-primary)}
+.up-item .top .sz{margin-left:auto;font-size:12px;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.prog{height:4px;background:var(--bg-subtle);border-radius:var(--radius-sm);margin:var(--space-3) 0 var(--space-2);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--color-primary);border-radius:var(--radius-sm)}
+.up-err{background:var(--color-danger-light-9);border:1px solid #fbc4c4;border-radius:var(--radius-md);padding:var(--space-3);font-size:13px;color:var(--text-regular);margin-top:var(--space-3)}
+.up-note{background:var(--color-success-light-9);border:1px solid #c2e7b0;border-radius:var(--radius-md);padding:var(--space-3);font-size:13px;color:var(--text-regular);margin-top:var(--space-3)}
+
+/* ---------- 访客 404 面板 ---------- */
+.nf{display:flex;flex-direction:column;align-items:center;text-align:center;padding:var(--space-8) var(--space-4);gap:var(--space-3)}
+.nf .ico{width:48px;height:48px;border-radius:50%;background:var(--bg-subtle);display:grid;place-items:center;color:var(--text-placeholder);font-size:22px}
+.nf .t{font-size:20px;line-height:28px;font-weight:600;color:var(--text-primary)}
+.nf .d{font-size:14px;line-height:24px;color:var(--text-secondary);max-width:420px}
+.nf .acts{display:flex;gap:var(--space-3);margin-top:var(--space-3)}
+
+/* ---------- 移动端 Tab 切换 ---------- */
+.mtabs{display:none;height:44px;align-items:center;gap:var(--space-1);padding:0 var(--space-4);background:var(--bg-surface);border-bottom:1px solid var(--border-lighter);position:sticky;top:0;z-index:30}
+.mtabs button{flex:1;height:32px;border-radius:var(--radius-md);font-size:13px;color:var(--text-regular);background:var(--bg-subtle)}
+.mtabs button.on{background:var(--color-primary);color:#fff;font-weight:500}
+.bottabs{display:none;height:48px;align-items:center;gap:var(--space-1);padding:0 var(--space-2);background:var(--bg-surface);border-top:1px solid var(--border-lighter);position:sticky;bottom:0;z-index:30}
+.bottabs button{flex:1;height:34px;border-radius:var(--radius-md);font-size:13px;color:var(--text-regular);background:var(--bg-subtle)}
+.bottabs button.on{background:var(--color-primary);color:#fff;font-weight:500}
+
+/* 移动端卡片列表 */
+.mcards{display:none}
+.mcard{border:1px solid var(--border-light);border-radius:var(--radius-md);background:var(--bg-surface);padding:var(--space-3);margin-bottom:var(--space-3)}
+.mcard .n{display:flex;align-items:center;gap:var(--space-2);font-size:14px;color:var(--text-primary);font-weight:500}
+.mcard .m{font-size:12px;color:var(--text-secondary);margin-top:var(--space-1);font-variant-numeric:tabular-nums}
+.mcard .tags{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);margin-top:var(--space-2)}
+.mcard .ops{display:flex;gap:var(--space-3);margin-top:var(--space-3);padding-top:var(--space-2);border-top:1px solid var(--border-lighter)}
+.mcard .ops .row-act{font-size:13px}
+
+/* ---------- 六种组合速查表 ---------- */
+.six-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--space-4)}
+.six-card{border:1px solid var(--border-light);border-radius:var(--radius-md);background:var(--bg-surface);padding:var(--space-4)}
+.six-card .no{font-size:12px;color:var(--text-placeholder);margin-bottom:var(--space-2)}
+.six-card .case{font-size:13px;font-weight:600;color:var(--text-primary);margin-bottom:var(--space-3)}
+.six-card .case code{font-family:var(--font-mono);font-size:11px;color:var(--text-secondary);font-weight:400}
+.six-card .row{display:flex;align-items:center;gap:var(--space-2);margin-top:var(--space-2);font-size:12px;color:var(--text-secondary)}
+.six-card .row .k{width:56px;flex:none}
+.six-card .imposs{border:1px dashed var(--border);border-radius:var(--radius-md);padding:var(--space-3);font-size:12px;line-height:20px;color:var(--text-secondary);margin-top:var(--space-3);background:var(--bg-base)}
+
+/* ---------- 消息提示 ---------- */
+.toast{position:absolute;left:50%;top:80px;transform:translateX(-50%);z-index:2000;background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);box-shadow:var(--shadow-3);padding:var(--space-3) var(--space-4);font-size:13px;line-height:22px;display:none;max-width:90%}
+.toast.on{display:block;animation:modalIn var(--dur-base) var(--ease-emph)}
+.toast .tt{font-weight:600;color:var(--text-primary);display:block}
+.toast .td{color:var(--text-secondary);margin-top:var(--space-1)}
+.toast .td b{color:var(--color-primary);font-weight:500}
+
+/* ---------- 移动端适配 ---------- */
+.viewport.mobile .container{padding:0 var(--space-4)}
+.viewport.mobile .front-header .inner{padding:0 var(--space-4)}
+.viewport.mobile .nav,.viewport.mobile .header-right .btn{display:none}
+.viewport.mobile .hamburger{display:grid}
+.viewport.mobile .mobile-logo{display:flex;align-items:center;gap:var(--space-2);font-weight:600;font-size:14px;color:var(--text-primary)}
+
+/* 访客端移动 */
+.viewport.mobile .drive-page{height:calc(100vh - var(--header-h))}
+.viewport.mobile .mtabs{display:flex}
+.viewport.mobile #view-guest .drive-page>div:last-child{display:block;flex:1;min-height:0}
+.viewport.mobile .drive-tree-col{width:100%;border-right:none}
+.viewport.mobile .drive-main{width:100%}
+.viewport.mobile .drive-crumb{padding:0 var(--space-4)}
+.viewport.mobile .drive-list{padding:var(--space-3) var(--space-4) var(--space-5)}
+.viewport.mobile .vtable,.viewport.mobile .drive-foot{display:none}
+.viewport.mobile .mcards{display:block}
+.viewport.mobile .mcard{margin-bottom:var(--space-3)}
+.viewport.mobile .nf .ico{width:40px;height:40px;font-size:18px}
+.viewport.mobile .nf .acts{flex-direction:column;width:100%;max-width:280px}
+.viewport.mobile .nf .acts .btn{width:100%}
+
+/* 后台端移动 */
+.viewport.mobile .admin{flex-direction:column}
+.viewport.mobile .admin-side{display:none}
+.viewport.mobile .admin-header{padding:0 var(--space-4)}
+.viewport.mobile .admin-content{padding:var(--space-4)}
+.viewport.mobile .admin-drive{flex-direction:column;height:auto;min-height:0}
+.viewport.mobile .adm-tree{width:100%;border-right:none;border-bottom:1px solid var(--border-lighter)}
+.viewport.mobile .adm-main{width:100%}
+.viewport.mobile .perm-panel{width:100%;border-left:none;border-top:1px solid var(--border-lighter)}
+.viewport.mobile .adm-actions{position:static;margin:0 0 var(--space-3);flex-wrap:wrap}
+.viewport.mobile .adm-actions .btn{flex:1}
+.viewport.mobile .bottabs{display:flex}
+.viewport.mobile .adm-list .tbl{display:none}
+.viewport.mobile .adm-list .mcards{display:block}
+.viewport.mobile .modal{width:100%;border-radius:0;max-height:100%}
+.viewport.mobile .modal-mask{padding:0}
+.viewport.mobile .six-grid{grid-template-columns:1fr}
+</style>
+</head>
+<body>
+
+<!-- ============ 评审外壳 ============ -->
+<div class="review-bar">
+  <span class="rb-title"><strong>JID Website · 阶段二 云盘原型</strong></span>
+  <span class="rb-group">视图：
+    <button class="rb-btn on" data-view="guest" onclick="setView('guest')">访客 /drive</button>
+    <button class="rb-btn" data-view="admin" onclick="setView('admin')">后台 /admin/drive</button>
+  </span>
+  <span class="rb-group">视口：
+    <button class="rb-btn on" data-vp="desktop" onclick="setVp('desktop')">桌面 1280px</button>
+    <button class="rb-btn" data-vp="mobile" onclick="setVp('mobile')">移动 375px</button>
+  </span>
+  <span class="rb-group">后台演示：
+    <button class="rb-btn" onclick="openSix()">权限六种组合</button>
+    <button class="rb-btn" onclick="openDelete()">删除确认</button>
+    <button class="rb-btn" onclick="openUpload()">上传面板</button>
+  </span>
+  <span class="rb-group">访客演示：
+    <button class="rb-btn" onclick="showGuestState('empty')">空目录</button>
+    <button class="rb-btn" onclick="showGuestState('nopublic')">无公开内容</button>
+    <button class="rb-btn" onclick="showGuestState('404')">私有/404</button>
+  </span>
+  <span class="rb-hint">CSS 变量 100% 复用阶段一</span>
+  <span class="rb-note">评审提示：后台点列表任意一行 → 右侧权限面板；点树节点展开箭头看懒加载；访客端点「根目录」看空状态。移动端底部 Tab 切换。</span>
+</div>
+
+<div class="viewport" id="viewport">
+
+<!-- ============================================================
+     访客视图 /drive
+     ============================================================ -->
+<div id="view-guest">
+  <header class="front-header">
+    <div class="inner">
+      <button class="hamburger only-mobile" onclick="toast('评审原型','移动端抽屉在阶段一已验证，本页沿用同一交互。')" aria-label="打开菜单">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+      </button>
+      <div class="mobile-logo"><span class="mark">J</span>JID Website</div>
+      <a class="logo only-desktop" href="javascript:;"><span class="mark">J</span>JID Website</a>
+      <nav class="nav only-desktop">
+        <a href="javascript:;">首页</a>
+        <a href="javascript:;">博客</a>
+        <a href="javascript:;" class="on">网盘</a>
+        <a href="javascript:;">关于</a>
+      </nav>
+      <div class="header-right">
+        <button class="btn ghost" onclick="setView('admin')" title="访客入口：进入后台">后台</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="drive-page">
+    <!-- 移动端 Tab -->
+    <div class="mtabs" id="guestTabs">
+      <button class="on" data-gt="tree" onclick="guestTab('tree')">目录</button>
+      <button data-gt="list" onclick="guestTab('list')">文件列表</button>
+    </div>
+
+    <div style="display:flex;flex:1;min-height:0">
+      <!-- 左：目录树 -->
+      <aside class="drive-tree-col" id="guestTreeCol">
+        <div class="drive-tree-head">
+          <div class="t">网盘</div>
+          <div class="d">公开文件区</div>
+        </div>
+        <div class="drive-tree-body">
+          <div class="tree" id="guestTree"></div>
+        </div>
+      </aside>
+
+      <!-- 右：内容区 -->
+      <main class="drive-main">
+        <div class="drive-crumb" id="guestCrumb"></div>
+        <div class="drive-list" id="guestList"></div>
+        <div class="drive-foot">网盘仅提供公开文件下载，本阶段不提供在线预览。</div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     后台视图 /admin/drive
+     ============================================================ -->
+<div id="view-admin" style="display:none">
+  <div class="admin">
+    <!-- 后台侧边栏 -->
+    <aside class="admin-side">
+      <div class="admin-brand"><span class="mark">J</span>JID 后台</div>
+      <nav class="admin-nav">
+        <div class="admin-group">概览</div>
+        <div class="admin-item">▸ 仪表盘</div>
+        <div class="admin-group">内容</div>
+        <div class="admin-item">▸ 博客</div>
+        <div class="admin-item">▸ 文章</div>
+        <div class="admin-group">网盘</div>
+        <div class="admin-item on">▸ 文件管理</div>
+        <div class="admin-item">▸ 媒体资源库</div>
+        <div class="admin-group">外观</div>
+        <div class="admin-item">▸ 站点配置</div>
+        <div class="admin-item">▸ 关于页正文</div>
+        <div class="admin-group">系统</div>
+        <div class="admin-item">▸ 用户</div>
+      </nav>
+      <div class="foot">v0.2.0 · 阶段二</div>
+    </aside>
+
+    <div class="admin-main">
+      <header class="admin-header">
+        <span class="crumb">网盘 / <b>文件管理</b></span>
+        <div class="right">
+          <span class="crumb only-desktop">🌙</span>
+          <span class="crumb">登出 ▾</span>
+        </div>
+      </header>
+
+      <div class="admin-drive">
+        <!-- 左：完整树（不剪枝） -->
+        <aside class="adm-tree">
+          <div style="padding:var(--space-4) var(--space-4) var(--space-3)">
+            <div style="font-size:20px;line-height:28px;font-weight:600;color:var(--text-primary)">全部文件</div>
+            <div style="font-size:13px;line-height:20px;color:var(--text-secondary)">含私有节点</div>
+          </div>
+          <div style="padding:0 var(--space-2) var(--space-4)" class="tree" id="admTree"></div>
+        </aside>
+
+        <!-- 中：内容列表 -->
+        <main class="adm-main">
+          <div class="adm-actions">
+            <button class="btn primary sm" onclick="toast('新建文件夹','弹出对话框：名称输入 + 目标路径提示。')">＋ 新建文件夹</button>
+            <button class="btn default sm" onclick="openUpload()">⬆ 上传文件</button>
+            <button class="btn default sm" id="batchPermBtn" disabled title="请先选择节点">🔒 批量设权限</button>
+            <span class="spacer"></span>
+            <span class="caption" id="selInfo">未选中节点</span>
+          </div>
+          <div class="adm-crumb" id="admCrumb"></div>
+          <div class="adm-list" id="admList"></div>
+        </main>
+
+        <!-- 右：权限面板 -->
+        <aside class="perm-panel empty" id="permPanel">
+          <div class="pe">
+            <div class="big">🔒</div>
+            在左侧选择一个节点<br>以查看并修改权限
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     弹窗层
+     ============================================================ -->
+<div class="modal-mask" id="modalMask" onclick="if(event.target===this)closeModal()">
+  <div class="modal" id="modalBox">
+    <div class="modal-head"><span id="modalTitle">标题</span><button class="x" onclick="closeModal()">×</button></div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot" id="modalFoot"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast">
+  <span class="tt" id="toastTitle"></span>
+  <span class="td" id="toastDesc"></span>
+</div>
+
+<script>
+/* ============================================================
+   Mock 数据 —— 刻意包含权限六种组合的全部情况
+   字段名严格对齐后端契约（snake_case → 前端 camelCase）
+   ============================================================ */
+const MOCK = {
+  // 目录树（懒加载：每层按 parent_id 取）
+  tree: {
+    1: [
+      {id:2,  parentId:1, name:'media',         kind:'dir',  hasChildren:true},
+      {id:30, parentId:1, name:'private-stuff', kind:'dir',  hasChildren:true},
+      {id:20, parentId:1, name:'readme.txt',    kind:'file', hasChildren:false}
+    ],
+    2: [
+      {id:3,  parentId:2, name:'images',     kind:'dir',  hasChildren:true},
+      {id:4,  parentId:2, name:'videos',     kind:'dir',  hasChildren:true},
+      {id:21, parentId:2, name:'index.md',   kind:'file', hasChildren:false}
+    ],
+    3: [
+      {id:12, parentId:3, name:'cover.png',   kind:'file', hasChildren:false},
+      {id:13, parentId:3, name:'diagram.svg', kind:'file', hasChildren:false},
+      {id:14, parentId:3, name:'notes.md',    kind:'file', hasChildren:false},
+      {id:31, parentId:3, name:'secret.txt', kind:'file', hasChildren:false}   // 组合 5：自身 public 但被 private 祖先阻断
+    ],
+    4: [
+      {id:22, parentId:4, name:'demo.mp4',  kind:'file', hasChildren:false},
+      {id:23, parentId:4, name:'intro.mp4', kind:'file', hasChildren:false}
+    ],
+    30: [
+      {id:32, parentId:30, name:'secret.txt', kind:'file', hasChildren:false}  // 组合 3：自身 private
+    ]
+  },
+
+  // 内容列表（访客侧 DriveNodeBrief —— 无 permission 字段）
+  guestChildren: {
+    1: [
+      {id:2,  parentId:1, name:'media',         kind:'dir',  size:0,     mime:null,         createdAt:'2026-11-27T04:00:00Z', updatedAt:'2026-11-27T04:00:00Z'},
+      {id:20, parentId:1, name:'readme.txt',    kind:'file', size:2048,  mime:'text/plain',  createdAt:'2026-11-27T05:10:00Z', updatedAt:'2026-11-27T05:10:00Z'}
+    ],
+    2: [
+      {id:3,  parentId:2, name:'images',   kind:'dir',  size:0,    mime:null,        createdAt:'2026-11-27T04:00:00Z', updatedAt:'2026-11-27T04:00:00Z'},
+      {id:4,  parentId:2, name:'videos',   kind:'dir',  size:0,    mime:null,        createdAt:'2026-11-27T04:00:00Z', updatedAt:'2026-11-27T04:00:00Z'},
+      {id:21, parentId:2, name:'index.md', kind:'file', size:5120, mime:'text/markdown', createdAt:'2026-11-27T04:30:00Z', updatedAt:'2026-11-28T09:12:00Z'}
+    ],
+    3: [
+      {id:12, parentId:3, name:'cover.png',   kind:'file', size:184320, mime:'image/png', createdAt:'2026-11-27T04:40:00Z', updatedAt:'2026-11-27T12:40:00Z'},
+      {id:13, parentId:3, name:'diagram.svg', kind:'file', size:8192,   mime:'image/svg+xml', createdAt:'2026-11-27T04:41:00Z', updatedAt:'2026-11-27T12:41:00Z'},
+      {id:14, parentId:3, name:'notes.md',    kind:'file', size:2048,   mime:'text/markdown', createdAt:'2026-11-27T04:45:00Z', updatedAt:'2026-11-28T09:12:00Z'}
+      // 注意：secret.txt（组合 5）不在访客列表里 —— 祖先 private 阻断，整棵分支剪枝
+    ],
+    4: [
+      {id:22, parentId:4, name:'demo.mp4',  kind:'file', size:15728640, mime:'video/mp4', createdAt:'2026-11-27T06:00:00Z', updatedAt:'2026-11-27T06:00:00Z'}
+    ],
+    30: []   // private-stuff 整个不可见
+  },
+
+  // 内容列表（后台侧 DriveNodeAdmin —— 含全部权限字段）
+  admChildren: {
+    1: [
+      {id:2,  parentId:1, name:'media',         kind:'dir',  path:'media',         size:0, mime:null, permission:'public', effectivePermission:'public', permissionSource:'self', permissionSourceNodeId:2, permissionSourceNodeName:'media', permissionSourcePath:'media', blockedByNodeId:null, blockedByNodeName:null, blockedByNodePath:null, sortOrder:0, createdAt:'2026-11-27T04:00:00Z', updatedAt:'2026-11-27T04:00:00Z'},
+      {id:30, parentId:1, name:'private-stuff', kind:'dir',  path:'private-stuff', size:0, mime:null, permission:'private', effectivePermission:'private', permissionSource:'self', permissionSourceNodeId:30, permissionSourceNodeName:'private-stuff', permissionSourcePath:'private-stuff', blockedByNodeId:null, blockedByNodeName:null, blockedByNodePath:null, sortOrder:0, createdAt:'2026-11-27T06:00:00Z', updatedAt:'2026-11-27T06:00:00Z'},
+      {id:20, parentId:1, name:'readme.txt',    kind:'file', path:'readme.txt',    size:2048, mime:'text/plain', permission:'inherit', effectivePermission:'public', permissionSource:'default', permissionSourceNodeId:null, permissionSourceNodeName:null, permissionSourcePath:null, blockedByNodeId:null, blockedByNodeName:null, blockedByNodePath:null, sortOrder:0, createdAt:'2026-11-27T05:10:00Z', updatedAt:'2026-11-27T05:10:00Z'}
+    ],
+    2: [
+      // 组合 2：自身 inherit，实际 public，继承自 public 祖先
+      {id:3,  parentId:2, name:'images', kind:'dir', path:'media/images', size:0, mime:null, permission:'inherit', effectivePermission:'public', permissionSource:'inherited', permissionSourceNodeId:2, permissionSourceNodeName:'media', permissionSourcePath:'media', blockedByNodeId:null, blockedByNodeName:null, blockedByNodePath:null, sortOrder:0, createdAt:'2026-11-27T04:00:00Z', updatedAt:'2026-11-27T04:00:00Z'},
+      // 组合 4：自身 inherit，实际 private，被 private 祖先阻断
+      {id:4,  parentId:2, name:'videos', kind:'dir', path:'media/videos', size:0, mime:null, permission:'inherit', effectivePermission:'private', permissionSource:'inherited', permissionSourceNodeId:2, permissionSourceNodeName:'media', permissionSourcePath:'media', blockedByNodeId:30, blockedByNodeName:'private-stuff', blockedByNodePath:'private-stuff', sortOrder:0, createdAt:'2026-11-27T04:00:00Z', updatedAt:'2026-11-27T04:00:00Z'},
+      {id:21, parentId:2, name:'index.md', kind:'file', path:'media/index.md', size:5120, mime:'text/markdown', permission:'inherit', effectivePermission:'public', permissionSource:'inherited', permissionSourceNodeId:2, permissionSourceNodeName:'media', permissionSourcePath:'media', blockedByNodeId:null, blockedByNodeName:null, blockedByNodePath:null, sortOrder:0, createdAt:'2026-11-27T04:30:00Z', updatedAt:'2026-11-28T09:12:00Z'}
+    ],
+    3: [
+      {id:12, parentId:3, name:'cover.png', kind:'file', path:'media/images/cover.png', size:184320, mime:'image/png', permission:'inherit', effectivePermission:'public', permissionSource:'inherited', permissionSourceNodeId:3, permissionSourceNodeName:'images', permissionSourcePath:'media/images', blockedByNodeId:null, blockedByNodeName:null, blockedByNodePath:null, sortOrder:0, createdAt:'2026-11-27T04:40:00Z', updatedAt:'2026-11-27T12:40:00Z'},
+      {id:13, parentId:3, name:'diagram.svg', kind:'file', path:'media/images/diagram.svg', size:8192, mime:'image/svg+xml', permission:'public', effectivePermission:'public', permissionSource:'self', permissionSourceNodeId:13, permissionSourceNodeName:'diagram.svg', permissionSourcePath:'media/images/diagram.svg', blockedByNodeId:null, blockedByNodeName:null, blockedByNodePath:null, sortOrder:0, createdAt:'2026-11-27T04:41:00Z', updatedAt:'2026-11-27T12:41:00Z'},
+      {id:14, parentId:3, name:'notes.md', kind:'file', path:'media/images/notes.md', size:2048, mime:'text/markdown', permission:'inherit', effectivePermission:'public', permissionSource:'inherited', permissionSourceNodeId:3, permissionSourceNodeName:'images', permissionSourcePath:'media/images', blockedByNodeId:null, blockedByNodeName:null, blockedByNodePath:null, sortOrder:0, createdAt:'2026-11-27T04:45:00Z', updatedAt:'2026-11-28T09:12:00Z'},
+      // ★ 组合 5（最容易困惑）：自身 public，实际 private，被 private 祖先阻断
+      {id:31, parentId:3, name:'secret.txt', kind:'file', path:'media/images/secret.txt', size:1024, mime:'text/plain', permission:'public', effectivePermission:'private', permissionSource:'self', permissionSourceNodeId:31, permissionSourceNodeName:'secret.txt', permissionSourcePath:'media/images/secret.txt', blockedByNodeId:30, blockedByNodeName:'private-stuff', blockedByNodePath:'private-stuff', sortOrder:0, createdAt:'2026-11-27T07:00:00Z', updatedAt:'2026-11-27T07:00:00Z'}
+    ],
+    4: [
+      {id:22, parentId:4, name:'demo.mp4', kind:'file', path:'media/videos/demo.mp4', size:15728640, mime:'video/mp4', permission:'inherit', effectivePermission:'private', permissionSource:'inherited', permissionSourceNodeId:4, permissionSourceNodeName:'videos', permissionSourcePath:'media/videos', blockedByNodeId:30, blockedByNodeName:'private-stuff', blockedByNodePath:'private-stuff', sortOrder:0, createdAt:'2026-11-27T06:00:00Z', updatedAt:'2026-11-27T06:00:00Z'}
+    ],
+    30: [
+      // 组合 3：自身 private，实际 private
+      {id:32, parentId:30, name:'secret.txt', kind:'file', path:'private-stuff/secret.txt', size:1024, mime:'text/plain', permission:'private', effectivePermission:'private', permissionSource:'self', permissionSourceNodeId:32, permissionSourceNodeName:'secret.txt', permissionSourcePath:'private-stuff/secret.txt', blockedByNodeId:null, blockedByNodeName:null, blockedByNodePath:null, sortOrder:0, createdAt:'2026-11-27T06:10:00Z', updatedAt:'2026-11-27T06:10:00Z'}
+    ]
+  },
+
+  // 祖先链（GET /api/admin/drive/nodes/{id} 的 ancestors 字段）
+  ancestors: {
+    1:[], 2:[{id:1,name:'根目录',path:''}], 30:[{id:1,name:'根目录',path:''}],
+    3:[{id:1,name:'根目录',path:''},{id:2,name:'media',path:'media'}],
+    4:[{id:1,name:'根目录',path:''},{id:2,name:'media',path:'media'}],
+    12:[{id:1,name:'根目录',path:''},{id:2,name:'media',path:'media'},{id:3,name:'images',path:'media/images'}],
+    13:[{id:1,name:'根目录',path:''},{id:2,name:'media',path:'media'},{id:3,name:'images',path:'media/images'}],
+    14:[{id:1,name:'根目录',path:''},{id:2,name:'media',path:'media'},{id:3,name:'images',path:'media/images'}],
+    31:[{id:1,name:'根目录',path:''},{id:2,name:'media',path:'media'},{id:3,name:'images',path:'media/images'}],
+    20:[{id:1,name:'根目录',path:''}], 21:[{id:1,name:'根目录',path:''},{id:2,name:'media',path:'media'}],
+    22:[{id:1,name:'根目录',path:''},{id:2,name:'media',path:'media'},{id:4,name:'videos',path:'media/videos'}],
+    32:[{id:1,name:'根目录',path:''},{id:30,name:'private-stuff',path:'private-stuff'}]
+  }
+};
+
+const NAMES = {1:'根目录', 2:'media', 3:'images', 4:'videos', 12:'cover.png', 13:'diagram.svg',
+               14:'notes.md', 20:'readme.txt', 21:'index.md', 22:'demo.mp4', 30:'private-stuff',
+               31:'secret.txt', 32:'secret.txt'};
+
+/* ============================================================
+   工具
+   ============================================================ */
+function fmtSize(b){
+  if(b===0) return '0 B';
+  if(b<1024) return b+' B';
+  if(b<1048576) return (b/1024).toFixed(1)+' KB';
+  if(b<1073741824) return (b/1048576).toFixed(1)+' MB';
+  return (b/1073741824).toFixed(2)+' GB';
+}
+function fmtDate(iso){
+  const d=new Date(iso);
+  const p=n=>String(n).padStart(2,'0');
+  return d.getUTCFullYear()+'-'+p(d.getUTCMonth()+1)+'-'+p(d.getUTCDate())+' '+p(d.getUTCHours())+':'+p(d.getUTCMinutes());
+}
+function fileIcon(mime,name){
+  const m=(mime||'').toLowerCase(), n=(name||'').toLowerCase();
+  let d='M4 2.5h5L12 5.5v9H4z M9 2.5v3h3';  // document
+  if(m.startsWith('image/')) d='M3 3.5h12v9H3z M3 10l3-3 2 2 2-2 3 3';      // picture
+  else if(m.startsWith('video/')) d='M3 4.5h12v7H3z M7 7l4 1.5L7 10z';          // video
+  else if(m.startsWith('audio/')) d='M9 3.5v6 M9 3.5L13 2.5v6 M6 9.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4 M13 8.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4';
+  else if(m.includes('zip')||n.endsWith('.zip')||n.endsWith('.tar')) d='M4 4h8v8H4z M4 6h8 M4 8h8';
+  return '<svg class="ico-svg ico-file" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';
+}
+function dirIcon(open){
+  return '<svg class="ico-svg ico-dir" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="'+(open?'M2 4.5h4l1.2 1.5H14v6.5H2z':'M2 3.5h4.2l1.1 1.4H14v7.1H2z')+'"/></svg>';
+}
+
+/* 权限标记 —— 图标 + 文字 + 颜色（三重编码） */
+function permTagSelf(p){
+  if(p==='public')  return '<span class="tag success">✓ 公开</span>';
+  if(p==='private') return '<span class="tag warning">🔒 私有</span>';
+  return '<span class="tag info">↳ 继承</span>';
+}
+function permTagEff(e, blockedBy){
+  if(blockedBy) return '<span class="tag blocked">🚫 私有 · 被阻断</span>';
+  if(e==='public') return '<span class="tag success">👁 公开</span>';
+  return '<span class="tag warning">👁 隐藏</span>';
+}
+/* 列表单列紧凑版：自身 + 生效 合并 */
+function permBadges(n){
+  const blocked = !!n.blockedByNodeId;
+  const eff = blocked ? permTagEff('private',true) : permTagEff(n.effectivePermission,false);
+  return permTagSelf(n.permission)+' '+eff;
+}
+
+/* ============================================================
+   访客树渲染（懒加载）
+   ============================================================ */
+const guestState = {open:{1:true}, loaded:{}, current:1, stack:[]};
+
+function renderGuestTree(){
+  const root=document.getElementById('guestTree');
+  root.innerHTML='';
+  root.appendChild(buildGuestNode(1,'根目录',null,true));
+}
+function loadGuestKids(id){
+  // 模拟 GET /api/drive/tree?parent_id={id} 的懒加载请求
+  setTimeout(()=>{
+    guestState.loaded[id]=MOCK.tree[id]||[];
+    renderGuestTree();
+  },220);
+}
+function loadAdmKids(id){
+  // 模拟 GET /api/admin/drive/tree?parent_id={id}
+  setTimeout(()=>{
+    admState.loaded[id]=MOCK.tree[id]||[];
+    renderAdmTree();
+  },220);
+}
+function buildGuestNode(id,name,parentId,isRoot){
+  const wrap=document.createElement('div');
+  const row=document.createElement('div');
+  row.className='tree-node'+(guestState.current===id?' on':'');
+  const kids=guestState.loaded[id]!==undefined ? guestState.loaded[id] : (MOCK.tree[id]||[]);
+  const hasKids = kids.length>0;
+  row.innerHTML =
+    '<span class="tw'+(guestState.open[id]?' open':'')+(hasKids?'':' leaf')+'">▶</span>'+
+    (id===1?dirIcon(guestState.open[1]):(hasKids||id===1?dirIcon(false):fileIcon(null,name)))+
+    '<span class="tn'+(hasKids?'':' leaf')+'" title="'+name+'">'+name+'</span>';
+  row.onclick=(e)=>{
+    if(e.target.classList.contains('tw')&&hasKids){
+      guestState.open[id]=!guestState.open[id];
+      if(guestState.open[id] && guestState.loaded[id]===undefined) loadGuestKids(id);
+      renderGuestTree();
+      return;
+    }
+    visitGuest(id,name);
+  };
+  wrap.appendChild(row);
+  if(guestState.open[id]){
+    const box=document.createElement('div'); box.className='tree-kids';
+    if(!guestState.loaded[id]){
+      const l=document.createElement('div'); l.className='tree-load'; l.textContent='•••'; box.appendChild(l);
+    }else if(guestState.loaded[id].length===0){
+      const l=document.createElement('div'); l.style.cssText='font-size:12px;color:var(--text-placeholder);padding:var(--space-2) 0'; l.textContent='此目录下没有可公开的内容'; box.appendChild(l);
+    }else{
+      guestState.loaded[id].forEach(k=>box.appendChild(buildGuestNode(k.id,k.name,k.parentId,false)));
+    }
+    wrap.appendChild(box);
+  }
+  return wrap;
+}
+function visitGuest(id,name){
+  guestState.current=id;
+  if(name!=='根目录') guestState.stack.push({id:id,name:name});
+  // 模拟懒加载
+  setTimeout(()=>{
+    guestState.loaded[id]=MOCK.tree[id]||[];
+    guestState.open[id]=true;
+    renderGuestTree();
+    renderGuestCrumb();
+    renderGuestList();
+    if(window.innerWidth<768) guestTab('list');
+  },180);
+}
+function renderGuestCrumb(){
+  const c=document.getElementById('guestCrumb');
+  const path=[];
+  let cur=guestState.current;
+  while(cur && cur!==1){ path.unshift({id:cur,name:NAMES[cur]||'目录'}); cur=(MOCK.tree&&findParent(cur))||null; }
+  let html='<a onclick="visitGuest(1,\'根目录\')">根目录</a>';
+  path.forEach((p,i)=>{ html+='<span class="sepc">›</span>'; html+= (i===path.length-1? '<span class="cur">'+p.name+'</span>' : '<a onclick="visitGuest('+p.id+',\''+p.name+'\')">'+p.name+'</a>'); });
+  html+='<span class="up" onclick="toast(\'返回上一级\',\'浏览器 history.back()。\')">↑ 上一级</span>';
+  c.innerHTML=html;
+}
+function findParent(id){
+  for(const k in MOCK.tree){ const arr=MOCK.tree[k]; for(const n of arr){ if(n.id===id) return Number(k); } }
+  return null;
+}
+function renderGuestList(){
+  const box=document.getElementById('guestList');
+  const items=guestState.loaded[guestState.current]!==undefined ? (MOCK.guestChildren[guestState.current]||[]) : (MOCK.guestChildren[guestState.current]||[]);
+  if(items.length===0){
+    box.innerHTML = guestEmptyHtml(guestState.current);
+    return;
+  }
+  let h='<table class="vtable"><thead><tr><th>名称</th><th style="width:110px">大小</th><th style="width:150px">修改时间</th><th></th></tr></thead><tbody>';
+  items.forEach(n=>{
+    h+='<tr data-gid="'+n.id+'">'+
+       '<td><span class="fname">'+(n.kind==='dir'?dirIcon(false):fileIcon(n.mime,n.name))+' '+n.name+'</span></td>'+
+       '<td class="fsize">'+(n.kind==='dir'?'—':fmtSize(n.size))+'</td>'+
+       '<td class="ftime">'+fmtDate(n.updatedAt)+'</td>'+
+       '<td><span class="dl" onclick="event.stopPropagation();dl(\''+n.name+'\')">下载</span></td></tr>';
+  });
+  h+='</tbody></table>';
+  // 移动端卡片
+  let m='';
+  items.forEach(n=>{
+    m+='<div class="mcard"><div class="n">'+(n.kind==='dir'?dirIcon(false):fileIcon(n.mime,n.name))+' '+n.name+'</div>'+
+       '<div class="m">'+(n.kind==='dir'?'目录':fmtSize(n.size))+' · '+fmtDate(n.updatedAt)+'</div>'+
+       (n.kind==='file'?'<div class="ops"><span class="row-act" onclick="dl(\''+n.name+'\')">下载</span></div>':'')+'</div>';
+  });
+  h+='<div class="mcards">'+m+'</div>';
+  box.innerHTML=h;
+  box.querySelectorAll('tr[data-gid]').forEach(tr=>{
+    tr.onclick=()=>{
+      box.querySelectorAll('tr').forEach(x=>x.classList.remove('sel'));
+      tr.classList.add('sel');
+      const n=items.find(x=>x.id===Number(tr.dataset.gid));
+      if(n && n.kind==='dir') visitGuest(n.id,n.name);
+    };
+  });
+}
+function guestEmptyHtml(dirId){
+  if(dirId===1){
+    return '<div class="state-block"><div class="ico">📁</div><div class="t">这里还没有公开文件</div><div class="d">站点还没有上传任何可公开的内容。</div></div>';
+  }
+  return '<div class="state-block"><div class="ico">📁</div><div class="t">这个目录是空的</div><div class="d">里面暂时没有可下载的文件。</div></div>';
+}
+function dl(name){ toast('下载 '+name, '原生 <a href> 触发流式下载，不占内存。目标：/api/drive/files/12/download'); }
+function guestTab(which){
+  document.querySelectorAll('#guestTabs button').forEach(b=>b.classList.toggle('on',b.dataset.gt===which));
+  const treeCol=document.getElementById('guestTreeCol');
+  const main=document.querySelector('#view-guest .drive-main');
+  if(window.innerWidth<768){
+    treeCol.style.display = which==='tree'?'flex':'none';
+    main.style.display  = which==='list'?'flex':'none';
+  }else{
+    treeCol.style.display='flex'; main.style.display='flex';
+  }
+}
+
+/* ============================================================
+   后台树渲染（不剪枝）
+   ============================================================ */
+const admState = {open:{1:true}, loaded:{}, current:1, sel:null, selIds:[]};
+
+function renderAdmTree(){
+  const root=document.getElementById('admTree');
+  root.innerHTML='';
+  root.appendChild(buildAdmNode(1,'根目录',null));
+}
+function buildAdmNode(id,name,parentId){
+  const wrap=document.createElement('div');
+  const row=document.createElement('div');
+  row.className='tree-node'+(admState.current===id?' on':'');
+  const known = admState.loaded[id]!==undefined ? admState.loaded[id] : (MOCK.tree[id]||[]);
+  const hasKids = known.length>0;  row.innerHTML =
+    '<span class="tw'+(admState.open[id]?' open':'')+(hasKids?'':' leaf')+'">▶</span>'+
+    (hasKids?dirIcon(admState.open[id]):fileIcon(null,name))+
+    '<span class="tn'+(hasKids?'':' leaf')+'" title="'+name+'">'+name+'</span>';
+  row.onclick=(e)=>{
+    if(e.target.classList.contains('tw')&&hasKids){
+      admState.open[id]=!admState.open[id];
+      if(admState.open[id] && admState.loaded[id]===undefined) loadAdmKids(id);
+      renderAdmTree();
+      return;
+    }
+    admState.current=id; admState.sel=findAdmNode(id);
+    renderAdmTree(); renderAdmList(); renderPermPanel();
+    if(window.innerWidth<768) botTab('file');
+  };
+  wrap.appendChild(row);
+  if(admState.open[id]){
+    const box=document.createElement('div'); box.className='tree-kids';
+    if(admState.loaded[id]===undefined){
+      const l=document.createElement('div'); l.className='tree-load'; l.textContent='•••'; box.appendChild(l);
+    }else if(admState.loaded[id].length===0){
+      const l=document.createElement('div'); l.style.cssText='font-size:12px;color:var(--text-placeholder);padding:var(--space-2) 0'; l.textContent='空目录'; box.appendChild(l);
+    }else{
+      admState.loaded[id].forEach(k=>box.appendChild(buildAdmNode(k.id,k.name,k.parentId)));
+    }
+    wrap.appendChild(box);
+  }
+  return wrap;
+}
+function findAdmNode(id){
+  for(const k in MOCK.admChildren){ for(const n of MOCK.admChildren[k]){ if(n.id===id) return n; } }
+  if(id===1) return {id:1,parentId:null,name:'根目录',kind:'dir',path:'',size:0,mime:null,permission:'public',effectivePermission:'public',permissionSource:'self',permissionSourceNodeId:1,permissionSourceNodeName:'根目录',permissionSourcePath:'',blockedByNodeId:null,blockedByNodeName:null,blockedByNodePath:null,sortOrder:0,createdAt:'2026-11-27T04:00:00Z',updatedAt:'2026-11-27T04:00:00Z'};
+  return null;
+}
+function renderAdmCrumb(){
+  const c=document.getElementById('admCrumb');
+  const anc=MOCK.ancestors[admState.current]||[];
+  let html='<a onclick="admGo(1)">根目录</a>';
+  anc.forEach((a,i)=>{
+    html+='<span class="sepc">›</span>';
+    html += (i===anc.length-1? '<span class="cur">'+a.name+'</span>' : '<a onclick="admGo('+a.id+')">'+a.name+'</a>');
+  });
+  c.innerHTML=html;
+}
+function admGo(id){
+  admState.current=id;
+  admState.sel=findAdmNode(id);
+  setTimeout(()=>{ admState.loaded[id]=MOCK.tree[id]||[]; renderAdmTree(); renderAdmCrumb(); renderAdmList(); renderPermPanel(); },120);
+}
+function renderAdmList(){
+  const box=document.getElementById('admList');
+  const items=MOCK.admChildren[admState.current]||[];
+  if(items.length===0){
+    box.innerHTML='<div class="state-block"><div class="ico">📁</div><div class="t">'+(admState.current===1?'网盘还是空的':'这个目录还是空的')+'</div><div class="d">上传文件或新建文件夹来添加内容。</div><div class="acts" style="display:flex;gap:var(--space-3)"><button class="btn primary sm" onclick="openUpload()">上传文件</button><button class="btn default sm" onclick="toast(\'新建文件夹\',\'弹出对话框：名称输入。\')">新建文件夹</button></div></div>';
+    return;
+  }
+  let h='<table class="tbl"><thead><tr><th style="width:36px"></th><th>名称</th><th style="width:100px">自身标记</th><th style="width:150px">实际生效</th><th style="width:130px;text-align:right">操作</th></tr></thead><tbody>';
+  items.forEach(n=>{
+    const isSel = admState.selIds.includes(n.id);
+    const blocked=!!n.blockedByNodeId;
+    h+='<tr data-aid="'+n.id+'" class="'+(isSel?'sel':'')+'">'+
+      '<td><span class="cb'+(isSel?' on':'')+'" onclick="event.stopPropagation();toggleSel('+n.id+')"></span></td>'+
+      '<td class="name-cell"><span style="display:inline-flex;align-items:center;gap:var(--space-2);color:var(--text-primary)">'+(n.kind==='dir'?dirIcon(false):fileIcon(n.mime,n.name))+' '+n.name+'</span><span class="path">'+n.path+'</span></td>'+
+      '<td class="perm-cell">'+permTagSelf(n.permission)+'</td>'+
+      '<td class="perm-cell">'+permTagEff(n.effectivePermission,blocked)+(blocked?' <span class="caption" style="color:var(--color-blocked)">被 '+n.blockedByNodeName+' 阻断</span>':'')+'</td>'+
+      '<td class="op-cell"><span class="row-act" onclick="event.stopPropagation();admGo('+n.id+')">进入</span><span class="row-act" onclick="event.stopPropagation();openRename(\''+n.name+'\')">重命名</span><span class="row-act danger" onclick="event.stopPropagation();openDelete()">删除</span></td></tr>';
+  });
+  h+='</tbody></table>';
+  // 移动端卡片
+  let m='';
+  items.forEach(n=>{
+    m+='<div class="mcard"><div class="n">'+(n.kind==='dir'?dirIcon(false):fileIcon(n.mime,n.name))+' '+n.name+'</div>'+
+       '<div class="m" style="font-family:var(--font-mono)">'+n.path+'</div>'+
+       '<div class="tags">'+permTagSelf(n.permission)+permTagEff(n.effectivePermission,!!n.blockedByNodeId)+'</div>'+
+       '<div class="ops"><span class="row-act" onclick="admGo('+n.id+')">进入</span><span class="row-act" onclick="openRename(\''+n.name+'\')">重命名</span><span class="row-act danger" onclick="openDelete()">删除</span></div></div>';
+  });
+  h+='<div class="mcards">'+m+'</div>';
+  box.innerHTML=h;
+  box.querySelectorAll('tr[data-aid]').forEach(tr=>{
+    tr.onclick=()=>{
+      admState.sel=findAdmNode(Number(tr.dataset.aid));
+      renderAdmList(); renderPermPanel();
+      if(window.innerWidth<768) botTab('perm');
+    };
+  });
+}
+function toggleSel(id){
+  const i=admState.selIds.indexOf(id);
+  if(i>=0) admState.selIds.splice(i,1); else admState.selIds.push(id);
+  document.getElementById('batchPermBtn').disabled = admState.selIds.length===0;
+  document.getElementById('selInfo').textContent = admState.selIds.length? ('已选 '+admState.selIds.length+' 项') : '未选中节点';
+  renderAdmList();
+}
+
+/* ============================================================
+   ★ 权限面板（核心）
+   ============================================================ */
+function renderPermPanel(){
+  const p=document.getElementById('permPanel');
+  const n=admState.sel;
+  if(!n){ p.className='perm-panel empty'; p.innerHTML='<div class="pe"><div class="big">🔒</div>在左侧选择一个节点<br>以查看并修改权限</div>'; return; }
+  p.className='perm-panel';
+
+  const blocked = !!n.blockedByNodeId;
+  const eff = blocked ? 'private' : n.effectivePermission;
+
+  // 自身标记分段控件
+  const seg = (v,label)=>'<button class="'+(n.permission===v?'on':'')+'" onclick="pickPerm(\''+v+'\')">'+label+'</button>';
+
+  // 继承来源文案
+  let sourceHtml='';
+  if(blocked){
+    sourceHtml='<div class="perm-source"><span style="color:var(--color-blocked);font-weight:600">⛔ 被 /'+n.blockedByNodePath+' 阻断</span>'+
+      '<span class="src-link" onclick="admGo('+n.blockedByNodeId+')">'+n.blockedByNodeName+' →</span></div>';
+  }else if(n.permissionSource==='self'){
+    sourceHtml='<div class="perm-source"><span style="color:var(--text-secondary)">自身设置</span></div>';
+  }else if(n.permissionSource==='default'){
+    sourceHtml='<div class="perm-source"><span style="color:var(--text-secondary)">继承自 根目录（默认公开）</span></div>';
+  }else{
+    sourceHtml='<div class="perm-source"><span style="color:var(--text-secondary)">继承自 /'+n.permissionSourcePath+'</span>'+
+      '<span class="src-link" onclick="admGo('+n.permissionSourceNodeId+')">'+n.permissionSourceNodeName+' →</span></div>';
+  }
+
+  // 阻断警告（组合 4 / 5）
+  let warnHtml='';
+  if(blocked){
+    const isPublicSelf = n.permission==='public';
+    warnHtml='<div class="perm-sec"><div class="perm-warn">'+
+      '<span class="wt">'+(isPublicSelf?'⚠ 你的设置未生效':'⚠ 被上级目录阻断')+'</span>'+
+      (isPublicSelf
+        ? '你的设置未生效：上级目录「'+n.blockedByNodeName+'」是私有的，访客仍然看不到这个节点。'
+        : '上级目录「'+n.blockedByNodeName+'」是私有的，这个节点跟着一起对访客隐藏。')+
+      '<div class="wacts">'+
+        '<button class="btn default" onclick="admGo('+n.blockedByNodeId+')">去看 '+n.blockedByNodeName+'</button>'+
+        '<button class="btn default" onclick="toast(\'移动到公开目录\',\'调用 PUT /api/admin/drive/nodes/{id}/location\')">移到公开目录</button>'+
+      '</div></div></div>';
+  }
+
+  // 祖先链
+  const anc=MOCK.ancestors[n.id]||[];
+  let ancHtml='<div class="perm-sec"><div class="perm-sec-title lbl">位置（祖先链）</div><div class="perm-anc">';
+  ancHtml+='<a onclick="admGo(1)">根目录</a>';
+  anc.forEach((a,i)=>{ ancHtml+='<span>›</span><a onclick="admGo('+a.id+')">'+a.name+'</a>'; });
+  if(!anc.length) ancHtml+='<span style="color:var(--text-placeholder)">（根节点）</span>';
+  ancHtml+='</div></div>';
+
+  p.innerHTML =
+    '<div class="perm-head">'+
+      '<div class="nm">'+(n.kind==='dir'?dirIcon(false):fileIcon(n.mime,n.name))+' '+n.name+'</div>'+
+      '<div class="pth">/'+n.path+'</div>'+
+    '</div>'+
+
+    '<div class="perm-sec">'+
+      '<div class="lbl">自身标记 <span class="hint">你设的是什么</span></div>'+
+      '<div class="perm-seg">'+seg('public','🌐 公开')+seg('private','🔒 私有')+seg('inherit','↳ 继承')+'</div>'+
+      '<div class="perm-hint">'+permDesc(n.permission)+'</div>'+
+    '</div>'+
+
+    '<div class="perm-sec">'+
+      '<div class="lbl">实际生效 <span class="hint">访客能不能看到</span></div>'+
+      '<div class="perm-effective '+(blocked?'blk':(eff==='public'?'pub':'priv'))+'">'+
+        (blocked?'🚫':(eff==='public'?'👁':'👁'))+' '+(blocked?'私有 —— 被上级目录阻断':(eff==='public'?'访客可以看到这个节点':'访客看不到这个节点'))+
+      '</div>'+
+      '<div class="perm-hint" style="margin-top:var(--space-3)">继承来源</div>'+
+      sourceHtml+
+    '</div>'+
+
+    warnHtml+
+    ancHtml+
+
+    '<div class="perm-foot">'+
+      '<button class="btn primary block" id="savePermBtn" disabled onclick="savePerm()">保存权限</button>'+
+      '<div class="note">改动后需点击保存才会生效</div>'+
+    '</div>';
+}
+function permDesc(p){
+  if(p==='public')  return '无论上级如何，访客都能看到这个节点。';
+  if(p==='private') return '访客看不到这个节点及其全部子内容。';
+  return '跟着上级目录走（当前继承自上级）。';
+}
+function pickPerm(v){
+  const n=admState.sel; if(!n) return;
+  if(n.id===1){ toast('根目录受保护','错误码 50005：根目录不能执行该操作。'); return; }
+  n.permission=v;
+  renderPermPanel();
+  const btn=document.getElementById('savePermBtn');
+  btn.disabled=false;
+  toast('已选择「'+({public:'公开',private:'私有',inherit:'继承'})[v]+'」','点击「保存权限」才会生效 —— 这样可以先改主意。');
+}
+function savePerm(){
+  const n=admState.sel; if(!n) return;
+  const btn=document.getElementById('savePermBtn');
+  btn.textContent='保存中…'; btn.disabled=true;
+  setTimeout(()=>{
+    // 模拟重算 effectivePermission
+    if(n.permission!=='inherit'){ n.effectivePermission=n.permission; n.permissionSource='self'; n.blockedByNodeId=null; n.blockedByNodeName=null; n.blockedByNodePath=null; }
+    renderPermPanel(); renderAdmList();
+    toast('权限已更新','PUT /api/admin/drive/nodes/'+n.id+'/permission → 已刷新列表与树');
+    if(n.permission==='private'&&n.kind==='dir'){
+      setTimeout(()=>toast('已设为私有','该目录下的 12 个文件与 3 个子目录现在对访客全部隐藏。'),1400);
+    }
+  },300);
+}
+
+/* ============================================================
+   六种组合速查（后台演示）
+   ============================================================ */
+function openSix(){
+  const cases=[
+    {n:'组合 1',t:'自身 public，实际 public（无祖先）',self:'public',eff:'public',src:'self',blk:null,
+     d:'自己设了公开，且没有祖先阻断。最简单的情况。'},
+    {n:'组合 2',t:'自身 inherit，实际 public（继承自 public 祖先）',self:'inherit',eff:'public',src:'inherited',blk:null,srcPath:'media/images',srcName:'images',
+     d:'来源节点可点击跳转 —— 管理员想放开上级时一步到位。'},
+    {n:'组合 3',t:'自身 private，实际 private',self:'private',eff:'private',src:'self',blk:null,
+     d:'我主动藏起来的。子节点若标 inherit，会跟着一起被藏。'},
+    {n:'组合 4',t:'自身 inherit，实际 private（继承自 private 祖先）',self:'inherit',eff:'private',src:'inherited',blk:true,srcPath:'private-stuff',srcName:'private-stuff',
+     d:'副文本必须写「被 XXX 阻断」，不能写「继承自 XXX」—— 否则误导管理员。'},
+    {n:'组合 5 ★',t:'自身 public，实际 private（被 private 祖先阻断）',self:'public',eff:'private',src:'self',blk:true,srcPath:'private-stuff',srcName:'private-stuff',
+     d:'最容易困惑。标签必须用阻断紫（不是橙）+ 🚫 图标 + 「被阻断」文字，并给出两条出路。'},
+    {n:'组合 6',t:'自身 private，实际 public',self:'private',eff:'public',src:'self',blk:null,
+     d:'数学上不可能：permission=private ⇒ source=self ⇒ 生效值必为 private。祖先阻断只会把 public 变 private，不会反向。设计为防御分支 —— 按 private 显示（不确定时取更严格的一侧）。'}
+  ];
+  let h='<div class="caption" style="margin-bottom:var(--space-4)">契约字段：<code style="font-family:var(--font-mono)">permission</code> / <code style="font-family:var(--font-mono)">effective_permission</code> / <code style="font-family:var(--font-mono)">permission_source</code> / <code style="font-family:var(--font-mono)">blocked_by_node_path</code></div><div class="six-grid">';
+  cases.forEach(c=>{
+    h+='<div class="six-card"><div class="no">'+c.n+'</div><div class="case">'+c.t+'</div>'+
+       '<div class="row"><span class="k">自身标记</span>'+permTagSelf(c.self)+'</div>'+
+       '<div class="row"><span class="k">实际生效</span>'+permTagEff(c.eff,c.blk)+'</div>'+
+       '<div class="row"><span class="k">继承来源</span>'+
+         (c.blk?'<span style="color:var(--color-blocked);font-weight:600">⛔ 被 /'+c.srcPath+' 阻断</span>'
+          :(c.src==='self'?'<span style="color:var(--text-secondary)">自身设置</span>':'<span style="color:var(--text-secondary)">继承自 /'+c.srcPath+'</span>'))+
+       '</div>';
+    if(c.n==='组合 6'){
+      h+='<div class="imposs">⚠ 契约 §3.1 的组合表里没有这一行 —— 契约作者同样认为它不存在。界面按 private 降级显示并 console.warn，作为防御分支存在。</div>';
+    }else{
+      h+='<div class="imposs">'+c.d+'</div>';
+    }
+    h+='</div>';
+  });
+  h+='</div>';
+  showModal('权限可视化 · 六种组合',h,'<button class="btn default" onclick="closeModal()">关闭</button>');
+}
+
+/* ============================================================
+   删除确认弹窗
+   ============================================================ */
+function openDelete(){
+  const n=admState.sel||{id:3,name:'images',kind:'dir',path:'media/images',size:0};
+  const isDir=n.kind==='dir';
+  const stats = isDir ? {f:12,d:3,b:47454784} : {f:1,d:0,b:n.size||180*1024};
+  const h=
+    '<div class="warn-box"><b>⚠ 即将删除</b>'+
+      (isDir?'📁 ':'📄 ')+n.name+'　<span style="color:var(--text-secondary)">完整路径：/'+n.path+'</span>'+
+    '</div>'+
+    (isDir
+      ? '<div class="del-stat">'+
+          '<div class="st"><div class="n">'+stats.f+'</div><div class="l">个文件</div></div>'+
+          '<div class="st"><div class="n">'+stats.d+'</div><div class="l">个目录</div></div>'+
+          '<div class="st"><div class="n">'+fmtSize(stats.b)+'</div><div class="l">共占用</div></div>'+
+        '</div>'
+      : '<div class="del-stat"><div class="st"><div class="n">'+fmtSize(stats.b)+'</div><div class="l">文件大小</div></div></div>')+
+    '<div class="warn-box" style="margin-top:var(--space-4)"><b>⚠ 站点没有回收站。删除后无法恢复。</b></div>'+
+    '<div class="info-box">ⓘ 被博客引用的文件若被删除，文章中的图片会变成裂图。本阶段不提供引用保护（阶段四实现）。</div>'+
+    '<div class="checkbox-row" onclick="toggleCheck(this)"><span class="cb" id="delCheck"></span><span>我已知晓此操作不可撤销</span></div>';
+  showModal('删除确认',h,
+    '<button class="btn default" onclick="closeModal()">取消</button>'+
+    '<button class="btn danger" id="delConfirm" disabled onclick="doDelete()">确认删除</button>', true);
+}
+function toggleCheck(el){
+  const cb=el.querySelector('.cb');
+  cb.classList.toggle('on');
+  document.getElementById('delConfirm').disabled=!cb.classList.contains('on');
+}
+function doDelete(){
+  const b=document.getElementById('delConfirm');
+  b.textContent='删除中…'; b.disabled=true;
+  setTimeout(()=>{ closeModal(); toast('已删除 12 个文件，释放 45.3 MB','响应体：deleted_files=12, freed_bytes=47454784'); },700);
+}
+
+/* ============================================================
+   上传弹窗
+   ============================================================ */
+function openUpload(){
+  const h=
+    '<div class="caption" style="margin-bottom:var(--space-3)">上传到：<span style="font-family:var(--font-mono);color:var(--text-primary)">/media/images</span></div>'+
+    '<div class="drop-zone" onclick="simUpload()"><div class="up">⬆</div><div>拖拽文件到此处，或点击选择</div><div class="caption">单个文件，最大 100 MB</div></div>'+
+    '<div id="upArea"></div>';
+  showModal('上传文件',h,'<button class="btn default" onclick="closeModal()">取消</button>', true);
+}
+function simUpload(){
+  const area=document.getElementById('upArea');
+  area.innerHTML='<div class="up-item" style="margin-top:var(--space-4)">'+
+    '<div class="top"><span>⬆</span><span>cover.png</span><span class="sz">12.4 MB</span></div>'+
+    '<div class="prog"><i style="width:62%"></i></div>'+
+    '<div class="caption">已上传 7.7 MB / 12.4 MB · 62%</div></div>';
+  let p=62;
+  const iv=setInterval(()=>{
+    p+=19;
+    const bar=area.querySelector('.prog i');
+    if(p>=100){
+      clearInterval(iv);
+      area.innerHTML='<div class="up-note">✅ <b>cover.png</b> 上传成功。新文件权限为「继承」，当前继承自 /media/images，访客可见。<br><span class="caption">契约 B-29：上传成功后应提示「继承自 XXX」—— 新文件默认 inherit 不是 public。</span></div>';
+      return;
+    }
+    if(bar){ bar.style.width=p+'%'; area.querySelector('.caption').textContent='已上传 '+((12.4*p/100).toFixed(1))+' MB / 12.4 MB · '+p+'%'; }
+  },260);
+}
+
+/* ============================================================
+   访客三态演示
+   ============================================================ */
+function showGuestState(kind){
+  setView('guest');
+  const box=document.getElementById('guestList');
+  if(kind==='404'){
+    box.innerHTML='<div class="nf"><div class="ico">⌀</div><div class="t">找不到这个文件</div>'+
+      '<div class="d">它可能已被移动或改名，也可能从未公开过。<br>如果你确信它应该在这里，请联系站点作者。</div>'+
+      '<div class="acts"><button class="btn primary" onclick="toast(\'返回网盘首页\',\'跳回 /drive 根目录。\')">返回网盘首页</button>'+
+      '<button class="btn default" onclick="toast(\'返回上一级\',\'history.back()\')">返回上一级</button></div></div>'+
+      '<div class="caption" style="text-align:center;max-width:520px;margin:var(--space-4) auto 0;border-top:1px dashed var(--border);padding-top:var(--space-3)">'+
+      '评审要点：不能写「权限不足」（等于承认它存在），不能显示原始报错（404 / 30002 是给开发看的）。<br>'+
+      '「从未公开过」是刻意措辞 —— 让私有信息以「可能性」而非「事实」出现。</div>';
+    return;
+  }
+  if(kind==='empty'){
+    guestState.current=9; guestState.loaded[9]=[];
+    box.innerHTML=guestEmptyHtml(9);
+    renderGuestCrumb();
+    return;
+  }
+  if(kind==='nopublic'){
+    box.innerHTML='<div class="state-block"><div class="ico">🔒</div><div class="t">这个目录没有公开内容</div>'+
+      '<div class="d">里面的文件没有对外开放。</div></div>';
+    return;
+  }
+}
+
+/* ============================================================
+   通用：弹窗 / 消息 / 视图切换
+   ============================================================ */
+function showModal(title,body,foot,wide){
+  document.getElementById('modalTitle').textContent=title;
+  document.getElementById('modalBody').innerHTML=body;
+  document.getElementById('modalFoot').innerHTML=foot||'<button class="btn default" onclick="closeModal()">关闭</button>';
+  document.getElementById('modalBox').className = wide?'modal wide':'modal';
+  document.getElementById('modalMask').classList.add('on');
+}
+function closeModal(){ document.getElementById('modalMask').classList.remove('on'); }
+function toast(title,desc){
+  const t=document.getElementById('toast');
+  document.getElementById('toastTitle').textContent=title;
+  document.getElementById('toastDesc').innerHTML=desc||'';
+  t.classList.add('on');
+  clearTimeout(window.__tt);
+  window.__tt=setTimeout(()=>t.classList.remove('on'),3200);
+}
+function setView(v){
+  document.getElementById('view-guest').style.display = v==='guest'?'block':'none';
+  document.getElementById('view-admin').style.display= v==='admin'?'block':'none';
+  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
+  if(v==='admin' && !admState._init){ admState._init=true; admState.loaded[1]=MOCK.tree[1]; renderAdmTree(); renderAdmCrumb(); renderAdmList(); }
+}
+function setVp(v){
+  document.getElementById('viewport').classList.toggle('mobile', v==='mobile');
+  document.querySelectorAll('[data-vp]').forEach(b=>b.classList.toggle('on',b.dataset.vp===v));
+  if(v==='mobile'){ guestTab('tree'); botTab('tree'); }
+  else { guestTab('list'); }
+}
+function botTab(which){
+  document.querySelectorAll('.bottabs button').forEach(b=>b.classList.toggle('on',b.dataset.bt===which));
+  const tree=document.querySelector('.adm-tree'), main=document.querySelector('.adm-main'), perm=document.querySelector('.perm-panel');
+  if(window.innerWidth<768){
+    tree.style.display  = which==='tree'?'flex':'none';
+    main.style.display  = which==='file'?'flex':'none';
+    perm.style.display = which==='perm'?'flex':'none';
+  }else{
+    tree.style.display='flex'; main.style.display='flex'; perm.style.display='flex';
+  }
+}
+function openRename(name){
+  showModal('重命名','<div class="field"><label>名称 <span class="req">*</span></label><input value="'+name+'"><div class="hint">改名后 id 不变，树上的 node-key 依然有效。</div></div>',
+    '<button class="btn default" onclick="closeModal()">取消</button><button class="btn primary" onclick="closeModal();toast(\'重命名成功\',\'PUT /api/admin/drive/nodes/{id}\')">确定</button>');
+}
+
+/* ============================================================
+   初始化
+   ============================================================ */
+guestState.loaded[1]=MOCK.tree[1];
+renderGuestTree();
+renderGuestCrumb();
+renderGuestList();
+admState.loaded[1]=MOCK.tree[1];
+renderAdmTree();
+renderAdmCrumb();
+renderAdmList();
+// 底部 Tab（移动端后台）
+document.querySelector('#view-admin .adm-main').insertAdjacentHTML('afterend',
+  '<div class="bottabs"><button class="on" data-bt="tree" onclick="botTab(\'tree\')">目录</button>'+
+  '<button data-bt="file" onclick="botTab(\'file\')">文件</button>'+
+  '<button data-bt="perm" onclick="botTab(\'perm\')">权限</button></div>');
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeModal(); });
+</script>
+</body>
+</html>
