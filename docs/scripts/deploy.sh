@@ -81,9 +81,19 @@ cargo build --release \
 BIN="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/jid-backend"
 RESET_BIN="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/reset-admin"
 [ -f "$BIN" ] || die "编译产物不存在"
-file "$BIN" | grep -q "static-pie" || die "不是静态链接产物：$(file "$BIN")"
 [ -f "$RESET_BIN" ] || die "reset-admin 编译产物不存在"
-ok "后端编译完成（static-pie）"
+
+# ⚠️ 静态链接的判据是「**没有 NEEDED 条目**」，不是 file 输出里的 static-pie。
+#    static-pie 说的是「静态链接的 PIE 可执行文件」——
+#    zig-cc 这条链产出的是普通静态 ELF，不是 PIE，
+#    用 static-pie 去 grep 会误判成「不是静态链接产物」。
+#
+#    真正要确认的是：产物不依赖目标机上任何 .so。
+if readelf -d "$BIN" 2>&1 | grep -qi "NEEDED"; then
+  die "仍有动态依赖，产物不能在目标机直接跑：$(readelf -d "$BIN" | grep -i NEEDED)"
+fi
+file "$BIN" | grep -q "statically linked" || die "不是静态链接产物：$(file "$BIN")"
+ok "后端编译完成（静态链接，无动态依赖）"
 
 # ---------------------------------------------------------------------------
 log "3/8 构建前端"
