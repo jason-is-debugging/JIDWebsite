@@ -602,16 +602,23 @@ const MOCK = {
   //   - id 30 private-stuff 整棵剪掉（自身 private → 祖先阻断）
   //   - id 31 secret.txt 剪掉（自身 public，但被 private 祖先阻断）
   //   - id 4  videos 保留 —— 它自身 inherit，但祖先链上 media 是 public
+  //   - id 40 archive 保留 —— 自身 public，但**子节点全是私有**（剪枝后空）
   //
   // 契约要求「私有节点根本不进结果集」，不是在结果里标灰。
+  //
+  // ⚠️ items[].has_children 是**访客可见口径**（剪枝后）：
+  //    id 40 archive 的可见子节点为 0 → has_children = false，
+  //    但它**实际有子节点**（真实存在性为 true）→ 见 guestNodeTruth。
   guestTree: {
     1: [
       {id:2,  parentId:1, name:'media',      kind:'dir',  hasChildren:true},
+      {id:40, parentId:1, name:'archive',    kind:'dir',  hasChildren:false},
       {id:20, parentId:1, name:'readme.txt', kind:'file', hasChildren:false}
     ],
     2: [
       {id:3,  parentId:2, name:'images',   kind:'dir',  hasChildren:true},
       {id:4,  parentId:2, name:'videos',   kind:'dir',  hasChildren:true},
+      {id:41, parentId:2, name:'empty-folder', kind:'dir', hasChildren:false},
       {id:21, parentId:2, name:'index.md', kind:'file', hasChildren:false}
     ],
     3: [
@@ -622,19 +629,42 @@ const MOCK = {
     4: [
       {id:22, parentId:4, name:'demo.mp4',  kind:'file', hasChildren:false},
       {id:23, parentId:4, name:'intro.mp4', kind:'file', hasChildren:false}
-    ]
+    ],
+    // ★ id 40 archive：自身 public，**子节点全是私有** → 剪枝后可见子节点为 0
+    40: []
+  },
+
+  // ★ 访客侧 node.has_children —— **真实存在性口径**（不考虑权限）
+  //
+  // 契约 §3.2 裁决 v1.2：这是唯一能分辨「真空」与「剪枝空」的判据。
+  // 只给布尔值、不给数量 —— 数量会泄露私有节点的结构规模。
+  //
+  //   id 40 archive → true  （实际有子节点，只是全私有被剪掉）→ 剪枝空
+  //   id 41 空目录  → false （本来就没有任何子节点）        → 真空
+  guestNodeTruth: {
+    1:true,     // 根目录恒 public，不会被剪枝
+    2:true,     // media → images / videos / index.md
+    3:true,     // images → 3 个公开文件
+    4:true,     // videos → 2 个公开文件
+    40:true,    // archive → ★ 实际有子节点，但全是私有（剪枝后空）
+    41:false,   // empty-folder → ★ 真空：本来就没有子节点
+    20:false,   // 文件
+    21:false,   // 文件
+    12:false, 13:false, 14:false, 22:false, 23:false
   },
 
   // 内容列表（访客侧 DriveNodeBrief —— 无 permission 字段）
   guestChildren: {
     1: [
       {id:2,  parentId:1, name:'media',         kind:'dir',  size:0,     mime:null,         createdAt:'2026-11-27T04:00:00Z', updatedAt:'2026-11-27T04:00:00Z'},
+      {id:40, parentId:1, name:'archive',       kind:'dir',  size:0,     mime:null,         createdAt:'2026-11-27T07:20:00Z', updatedAt:'2026-11-27T07:20:00Z'},
       {id:20, parentId:1, name:'readme.txt',    kind:'file', size:2048,  mime:'text/plain',  createdAt:'2026-11-27T05:10:00Z', updatedAt:'2026-11-27T05:10:00Z'}
     ],
     // private-stuff（id 30）整个不在访客树里 —— 私有分支整棵剪掉
     2: [
       {id:3,  parentId:2, name:'images',   kind:'dir',  size:0,    mime:null,        createdAt:'2026-11-27T04:00:00Z', updatedAt:'2026-11-27T04:00:00Z'},
       {id:4,  parentId:2, name:'videos',   kind:'dir',  size:0,    mime:null,        createdAt:'2026-11-27T04:00:00Z', updatedAt:'2026-11-27T04:00:00Z'},
+      {id:41, parentId:2, name:'empty-folder', kind:'dir', size:0, mime:null,       createdAt:'2026-11-27T07:30:00Z', updatedAt:'2026-11-27T07:30:00Z'},
       {id:21, parentId:2, name:'index.md', kind:'file', size:5120, mime:'text/markdown', createdAt:'2026-11-27T04:30:00Z', updatedAt:'2026-11-28T09:12:00Z'}
     ],
     3: [
@@ -646,6 +676,10 @@ const MOCK = {
     4: [
       {id:22, parentId:4, name:'demo.mp4',  kind:'file', size:15728640, mime:'video/mp4', createdAt:'2026-11-27T06:00:00Z', updatedAt:'2026-11-27T06:00:00Z'}
     ],
+    // ★ archive（id 40）—— 剪枝空：可见子节点为 0，但 node.has_children = true
+    40: [],
+    // ★ empty-folder（id 41）—— 真空：本来就没有子节点，node.has_children = false
+    41: [],
     30: []   // private-stuff 整个不可见
   },
 
@@ -696,7 +730,8 @@ const MOCK = {
 
 const NAMES = {1:'根目录', 2:'media', 3:'images', 4:'videos', 12:'cover.png', 13:'diagram.svg',
                14:'notes.md', 20:'readme.txt', 21:'index.md', 22:'demo.mp4', 30:'private-stuff',
-               31:'secret.txt', 32:'secret.txt'};
+               31:'secret.txt', 32:'secret.txt',
+               40:'archive', 41:'empty-folder'};
 
 /* ============================================================
    节点类型查询
@@ -718,6 +753,14 @@ const NODE_KIND = {};
 
 /** 取节点类型：'dir' | 'file'。取不到时按文件处理（更保守）。 */
 function nodeKind(id){ return NODE_KIND[id] || 'file'; }
+
+/**
+ * 取 node.has_children —— **真实存在性口径**（这个目录实际有没有子节点，不考虑权限）。
+ *
+ * 契约 §3.2 裁决 v1.2：这是**唯一**能分辨「真空」与「剪枝空」的判据。
+ * items[].has_children 是**访客可见口径**，false 时分不清这两种情况。
+ */
+function nodeHasChildren(id){ return !!MOCK.guestNodeTruth[id]; }
 
 /** 取节点的父目录 id。取不到时回落到根目录。 */
 function nodeParent(id){
@@ -804,14 +847,19 @@ function buildGuestNode(id,name,parentId,isRoot){
   // 类型以 nodeKind 为准：空目录也是 dir，不能靠 hasKids 区分目录与文件
   const kind = nodeKind(id);
   const isDir = kind==='dir';
-  const hasKids = isDir && kids.length>0;
+  // ★ 契约 §3.2 裁决 v1.2：**展开箭头只看 kind，不看 has_children**
+  //   目录 → 一律画箭头（items[].has_children=false 有「真空 / 剪枝空」两种含义，
+  //           不展开就永远拿不到 node.has_children，「剪枝空」这一空态不可达）
+  //   文件 → 永不画箭头
+  // ⚠️ 后台树不剪枝，两个口径天然一致，那里仍按 hasKids 判叶子（见 buildAdmNode）。
+  const expandable = isDir;
   row.innerHTML =
-    '<span class="tw'+(guestState.open[id]?' open':'')+(hasKids?'':' leaf')+'">▶</span>'+
+    '<span class="tw'+(guestState.open[id]?' open':'')+(expandable?'':' leaf')+'">▶</span>'+
     (isDir?dirIcon(guestState.open[id]):fileIcon(null,name))+
     '<span class="tn'+(isDir?'':' leaf')+'" title="'+name+'">'+name+'</span>';
   row.onclick=(e)=>{
-    // 文件没有子内容，展开箭头无意义
-    if(e.target.classList.contains('tw')&&hasKids){
+    // 点箭头 → 展开目录。**不因为 has_children === false 就跳过请求**（契约 §3.2）
+    if(e.target.classList.contains('tw') && expandable){
       guestState.open[id]=!guestState.open[id];
       if(guestState.open[id] && guestState.loaded[id]===undefined) loadGuestKids(id);
       renderGuestTree();
@@ -831,7 +879,12 @@ function buildGuestNode(id,name,parentId,isRoot){
     if(!guestState.loaded[id]){
       const l=document.createElement('div'); l.className='tree-load'; l.textContent='•••'; box.appendChild(l);
     }else if(guestState.loaded[id].length===0){
-      const l=document.createElement('div'); l.style.cssText='font-size:12px;color:var(--text-placeholder);padding:var(--space-2) 0'; l.textContent='此目录下没有可公开的内容'; box.appendChild(l);
+      // ★ 空态分界：**只看 node.has_children**（真实存在性口径）
+      //   true  → 剪枝空：目录实际有子节点，但全是私有被剪掉 → 显示小字
+      //   false → 真空：本来就没有子节点 → **不显示小字**（右侧内容区说「这个目录是空的」）
+      if(nodeHasChildren(id)){
+        const l=document.createElement('div'); l.style.cssText='font-size:12px;color:var(--text-placeholder);padding:var(--space-2) 0'; l.textContent='此目录下没有可公开的内容'; box.appendChild(l);
+      }
     }else{
       guestState.loaded[id].forEach(k=>box.appendChild(buildGuestNode(k.id,k.name,k.parentId,false)));
     }
@@ -867,6 +920,8 @@ function renderGuestCrumb(){
 }
 function findParent(id){
   for(const k in MOCK.tree){ const arr=MOCK.tree[k]; for(const n of arr){ if(n.id===id) return Number(k); } }
+  // 访客树独有的节点（archive / empty-folder）不在后台树里 —— 面包屑也要能找到父级
+  for(const k in MOCK.guestTree){ const arr=MOCK.guestTree[k]; for(const n of arr){ if(n.id===id) return Number(k); } }
   return null;
 }
 function renderGuestList(){
@@ -903,10 +958,24 @@ function renderGuestList(){
     };
   });
 }
+/**
+ * 访客端内容区的空态。
+ *
+ * ★ 判定依据是 **node.has_children**（真实存在性口径），不是 items[].has_children。
+ *   node.has_children === true  → 剪枝空：目录实际有子节点，但全是私有 → 「这个目录没有公开内容」
+ *   node.has_children === false → 真空：本来就没有子节点 → 「这个目录是空的」
+ *
+ * 契约只下发布尔值、不下发数量 —— 数量会泄露私有节点的结构规模。
+ */
 function guestEmptyHtml(dirId){
   if(dirId===1){
     return '<div class="state-block"><div class="ico">📁</div><div class="t">这里还没有公开文件</div><div class="d">站点还没有上传任何可公开的内容。</div></div>';
   }
+  // 剪枝空：说「没有公开内容」，不说「权限不足」—— 后者等于承认内容存在
+  if(nodeHasChildren(dirId)){
+    return '<div class="state-block"><div class="ico">🔒</div><div class="t">这个目录没有公开内容</div><div class="d">里面的文件没有对外开放。</div></div>';
+  }
+  // 真空
   return '<div class="state-block"><div class="ico">📁</div><div class="t">这个目录是空的</div><div class="d">里面暂时没有可下载的文件。</div></div>';
 }
 function dl(name){ toast('下载 '+name, '原生 <a href> 触发流式下载，不占内存。目标：/api/drive/files/12/download'); }
@@ -1269,14 +1338,21 @@ function showGuestState(kind){
     return;
   }
   if(kind==='empty'){
-    guestState.current=9; guestState.loaded[9]=[];
-    box.innerHTML=guestEmptyHtml(9);
+    // ★ 真空目录：media / empty-folder（id 41）—— node.has_children = false
+    guestState.current=41;
+    guestState.loaded[41]=MOCK.guestTree[41]||[];
+    box.innerHTML=guestEmptyHtml(41);
     renderGuestCrumb();
+    renderGuestTree();
     return;
   }
   if(kind==='nopublic'){
-    box.innerHTML='<div class="state-block"><div class="ico">🔒</div><div class="t">这个目录没有公开内容</div>'+
-      '<div class="d">里面的文件没有对外开放。</div></div>';
+    // ★ 剪枝空目录：archive（id 40）—— 有子节点但全是私有被剪掉，node.has_children = true
+    guestState.current=40;
+    guestState.loaded[40]=MOCK.guestTree[40]||[];
+    box.innerHTML=guestEmptyHtml(40);
+    renderGuestCrumb();
+    renderGuestTree();
     return;
   }
 }
