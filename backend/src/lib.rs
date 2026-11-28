@@ -178,6 +178,9 @@ pub async fn serve(config: Config) -> Result<(), AppError> {
         crate::services::setup::ensure_bootstrap_admin(&pool, admin).await?;
     }
 
+    // 准备网盘存储根 —— 详见 [`prepare_drive_storage`]。
+    prepare_drive_storage(&state).await?;
+
     // 清理素材上传留下的半截临时文件。
     //
     // 上传中途进程被杀（SIGKILL / 断电）时 RAII 守卫不会执行，
@@ -198,6 +201,30 @@ pub async fn serve(config: Config) -> Result<(), AppError> {
         .with_graceful_shutdown(shutdown_signal())
         .await
         .map_err(|e| AppError::Internal(format!("服务运行失败：{e}")))
+}
+
+/// 准备网盘存储根。
+///
+/// 做两件事：
+///
+/// 1. 建出磁盘上的存储根 `STORAGE_DIR/drive/`。
+/// 2. 确保数据库里有根节点。
+///
+/// **失败必须让启动失败** —— 磁盘不可写时带着坏状态跑起来，
+/// 管理员第一次建目录就会撞 500，而错误现场早就跑到请求日志里了。
+/// 宁可启动就崩，错误信息还留在启动日志里。
+///
+/// 单独成函数是为了能测：启动流程里的调用点写错了，
+/// 光看代码不容易发现 —— 这个 bug 就是这么溜过去的。
+pub async fn prepare_drive_storage(state: &crate::state::AppState) -> Result<(), AppError> {
+    let root_id = state
+        .drive_service()
+        .ensure_ready()
+        .await
+        .map_err(|e| AppError::Internal(format!("网盘存储初始化失败：{e}")))?;
+
+    tracing::info!(root_id, "网盘存储根已就绪");
+    Ok(())
 }
 
 /// 清理素材上传残留的临时文件。

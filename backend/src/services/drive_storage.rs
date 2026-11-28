@@ -232,6 +232,72 @@ mod tests {
         assert_eq!(root, PathBuf::from("/tmp/jid-storage/drive"));
     }
 
+    /// 存储根不存在时，`ensure_root` 要自己把它建出来。
+    ///
+    /// 这是真实部署场景：全新服务器上 `STORAGE_DIR/drive/` 并不存在，
+    /// 服务端必须自建，否则管理员第一次建目录就撞 500。
+    ///
+    /// 集成测试自己预先建好了存储目录，永远走不到这条路径 ——
+    /// 这个单测就是那道缺失的防线。
+    #[tokio::test]
+    async fn ensure_root_creates_missing_drive_directory() {
+        let base = std::env::temp_dir().join(format!(
+            "jid-ensure-root-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+
+        // 前置条件：存储根本身不存在。
+        assert!(!base.exists(), "测试前提：存储根应当不存在");
+
+        ensure_root(&base).await.expect("ensure_root 应当成功");
+
+        let root = drive_root(&base);
+        assert!(root.is_dir(), "网盘存储根应当被创建：{}", root.display());
+        assert_eq!(root, base.join("drive"));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 存储根已经存在时，`ensure_root` 应当是幂等的 —— 不报错也不删东西。
+    #[tokio::test]
+    async fn ensure_root_is_idempotent_when_directory_already_exists() {
+        let base = std::env::temp_dir().join(format!(
+            "jid-ensure-root-idem-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+
+        ensure_root(&base).await.expect("首次 ensure_root 应当成功");
+        ensure_root(&base).await.expect("重复 ensure_root 也应当成功");
+
+        assert!(drive_root(&base).is_dir());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 路径落在已有文件上时，`ensure_root` 要报错而不是静默成功。
+    ///
+    /// `STORAGE_DIR` 被误配成某个文件的路径时，`create_dir_all` 会失败 ——
+    /// 启动必须报错，不能带着坏状态继续跑。
+    #[tokio::test]
+    async fn ensure_root_fails_when_storage_dir_is_a_file() {
+        let base = std::env::temp_dir().join(format!(
+            "jid-ensure-root-file-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_file(&base);
+        std::fs::write(&base, b"not a directory").expect("应当能写测试文件");
+
+        let err = ensure_root(&base).await.expect_err("应当失败");
+        assert_eq!(err.code(), crate::error::ErrorCode::InternalError);
+
+        let _ = std::fs::remove_file(&base);
+    }
+
     #[test]
     fn infers_mime_from_extension() {
         assert_eq!(mime_for_name("a.png").as_deref(), Some("image/png"));
