@@ -64,8 +64,14 @@ function handleSubmit(): void {
     append-to-body
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <p v-if="mode === 'create' && targetPath" class="drive-name__target">
-      创建到：/{{ targetPath }}
+    <!--
+      ⚠️ **根目录的路径是空串**（契约 §2.2：根节点 path = ""），
+         所以不能用 `v-if="targetPath"` 判断显不显示 ——
+         在根目录下建目录时这一行会整个消失，管理员不知道建在哪。
+         空路径显示「根目录」。
+    -->
+    <p v-if="mode === 'create'" class="drive-name__target">
+      创建到：/{{ targetPath || '根目录' }}
     </p>
 
     <label class="drive-name__label" for="drive-name-input">名称</label>

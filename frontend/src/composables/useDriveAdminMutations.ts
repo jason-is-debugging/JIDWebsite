@@ -206,8 +206,16 @@ export function useDriveAdminMutations() {
   function notifyUpload(node: DriveNodeAdmin): void {
     ElMessage.success(`${node.name} 上传成功`)
     const parentPath = node.path.replace(/\/[^/]+$/, '')
+    // ⚠️ **「访客可见」不能写死** —— 新节点虽然自身标记恒为 inherit，
+    //    但**实际生效值由祖先链决定**（契约 §3.1）：
+    //    传到私有目录下的文件，访客是看不到的。
+    //    曾经这里无条件写「访客可见」→ 管理员传完以为公开了，
+    //    访客那边却是 404 —— 契约 §3.1 的警告正是不让前端自己推断。
+    const visible = node.effectivePermission === 'public'
     ElMessage({
-      message: `新文件权限为「继承」，当前继承自 /${parentPath}，访客可见。`,
+      message: visible
+        ? `新文件权限为「继承」，当前继承自 /${parentPath}，访客可见。`
+        : `新文件权限为「继承」，当前继承自 /${parentPath}，访客不可见。`,
       type: 'info',
       duration: 3000,
     })

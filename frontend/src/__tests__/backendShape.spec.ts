@@ -15,12 +15,22 @@ import { toCamelCaseKeys } from '@/utils/case'
  * 来源：审计阶段从后端 handler / payload 结构体逐字抄出来的。
  */
 
-/** 后端 `TreeNodePayload` / `AdminTreeNodePayload` —— 只有这四个字段 */
+/**
+ * 后端 `TreeNodePayload` / `AdminTreeNodePayload`
+ *
+ * ⚠️ **五个字段** —— `has_children` 是第五个。
+ *
+ * 曾经的版本只有四个（id / parent_id / name / kind），
+ * 后端在 `37d998f`（访客侧加 `node.has_children`）之后补上了第五个。
+ * 那次改动的意义：空态判定（「这个目录是空的」vs「这个目录没有公开内容」）
+ * 的**唯一**可靠依据 —— 真实存在性口径，不考虑权限。
+ */
 const backendTreeNode = {
   id: 1,
   parent_id: null,
   name: '根目录',
   kind: 'dir',
+  has_children: true,
 }
 
 /** 后端树的 items —— 带 has_children 与时间戳 */
@@ -61,13 +71,17 @@ const backendNodeDetail = {
 }
 
 describe('后端响应形状 —— 键名转换', () => {
-  it('树的 node 只有四个字段 —— 没有 has_children', () => {
+  it('树的 node 带 has_children —— 空态判定的唯一可靠依据', () => {
     const camel = toCamelCaseKeys<typeof backendTreeNode>(backendTreeNode)
 
     // ⚠️ 树的 node 是「被展开的那个节点」，
-    //    它**不带** has_children —— 访客侧的空态判定靠的是
-    //    children 接口的 node.has_children（真实口径），不是这里。
-    expect(camel).not.toHaveProperty('hasChildren')
+    //    它的 `has_children` 是**真实口径**（这个目录实际有没有子节点），
+    //    与 `items[].has_children` 的**访客可见口径**不同 ——
+    //    这正是空态判定（「真的空」vs「子节点全私有」）能成立的原因。
+    //
+    // 后端 `37d998f` 补上这个字段之前，访客侧无法区分这两种空态，
+    //    `pruned` 分支是死代码。
+    expect(camel).toHaveProperty('hasChildren', true)
     expect(camel).toHaveProperty('parentId')
     expect(camel).toHaveProperty('name')
     expect(camel).toHaveProperty('kind')

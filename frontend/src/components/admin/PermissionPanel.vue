@@ -28,6 +28,18 @@ const props = defineProps<{
   detail: DriveNodeDetail | null
   /** 详情加载中 */
   loading?: boolean
+  /**
+   * 保存中 —— **由页面层控制**
+   *
+   * ⚠️ 为什么不由组件自己管：面板只负责「发意图」，
+   *    真正调接口的是页面层（组件不直接调 api）。
+   *    组件自己管 loading 就必须自己知道请求何时结束 ——
+   *    成功时页面层会换成新的 detail 对象（好办），
+   *    **失败时页面层不会换对象，loading 就永远卡住**。
+   *
+   *    交给页面层管，两种结局都能正确复位。
+   */
+  saving?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -38,15 +50,36 @@ const emit = defineEmits<{
   /** 「移到公开目录」—— 由页面层打开移动对话框 */
   'move-away': [node: DriveNodeDetail]
 }>()
-
 /** 三选一的当前编辑值 —— 与 `detail.permission` 不同即视为有改动 */
 const draft = ref<Permission>('inherit')
 
-/** 详情变化时重置草稿 */
+/**
+ * 根节点 ID —— 契约 §2.2 固定为 1
+ *
+ * ⚠️ **根目录的权限恒为 public，不可改**（契约 `50005`）。
+ *    后端 `require_mutable` 会拒 —— 但前端也要挡住：
+ *    否则管理员点「私有」→「保存」→ 弹一个「根目录不能执行该操作」的红条，
+ *    白跑一轮请求，而 UI 上完全看不出这个操作是禁止的。
+ *
+ *    UI 设计 §3.3.3 与前端模块设计 §七 h 都要求「前端直接禁用」。
+ */
+const ROOT_ID = 1
+
+/** 当前选中的节点是不是受保护的根目录 */
+const isRoot = computed(() => props.detail?.id === ROOT_ID)
+
+/**
+ * 详情变化时重置草稿
+ *
+ * ⚠️ 用**对象身份**而不是 id：同一个节点在保存后也会被换成新对象
+ *    （`effectivePermission` / `permissionSource` 重新算过了），
+ *    对象身份变化正好是「这次编辑的结果已经落地」的信号，
+ *    此时把草稿同步成新的 `permission`，`dirty` 自动变 false。
+ */
 watch(
-  () => props.detail?.id,
-  () => {
-    draft.value = props.detail?.permission ?? 'inherit'
+  () => props.detail,
+  (detail) => {
+    draft.value = detail?.permission ?? 'inherit'
   },
   { immediate: true },
 )
@@ -54,11 +87,9 @@ watch(
 /** 是否有未保存的改动 */
 const dirty = computed(() => {
   if (!props.detail) return false
+  if (isRoot.value) return false
   return draft.value !== props.detail.permission
 })
-
-/** 保存中 */
-const saving = ref(false)
 
 /** 权限显示状态 */
 const state = computed(() => (props.detail ? computePermissionState(props.detail) : null))
@@ -90,13 +121,14 @@ const effectiveLabel = computed(() => {
 
 /** 选中三选一 */
 function select(value: Permission): void {
+  // 根目录的权限不可改（契约 50005）—— 按钮已 disabled，这里再挡一层
+  if (isRoot.value) return
   draft.value = value
 }
 
 /** 保存 */
 function handleSave(): void {
-  if (!props.detail || !dirty.value || saving.value) return
-  saving.value = true
+  if (!props.detail || !dirty.value || props.saving) return
   emit('save', draft.value)
 }
 </script>
@@ -122,7 +154,12 @@ function handleSave(): void {
       <!-- 自身标记：三选一 -->
       <section class="permission-panel__section">
         <h3 class="permission-panel__label">自身标记</h3>
-        <div class="permission-panel__segment" role="radiogroup" aria-label="自身标记">
+        <div
+          class="permission-panel__segment"
+          role="radiogroup"
+          aria-label="自身标记"
+          :aria-disabled="isRoot"
+        >
           <button
             v-for="option in (['public', 'private', 'inherit'] as const)"
             :key="option"
@@ -131,6 +168,7 @@ function handleSave(): void {
             :class="{ 'permission-panel__option--on': draft === option }"
             role="radio"
             :aria-checked="draft === option"
+            :disabled="isRoot"
             @click="select(option)"
           >
             <PermissionTag
@@ -140,7 +178,10 @@ function handleSave(): void {
             />
           </button>
         </div>
-        <p class="permission-panel__hint">
+        <p v-if="isRoot" class="permission-panel__hint permission-panel__hint--locked">
+          根目录恒为公开，权限不可修改。
+        </p>
+        <p v-else class="permission-panel__hint">
           {{ PERMISSION_OPTION_HINTS[draft] }}
         </p>
       </section>
@@ -346,6 +387,16 @@ function handleSave(): void {
 .permission-panel__option--on {
   border-color: var(--color-primary);
   background-color: var(--color-primary-light-9);
+}
+
+/* 根目录：不可改 */
+.permission-panel__option:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.permission-panel__hint--locked {
+  color: var(--color-text-placeholder);
 }
 
 .permission-panel__hint {

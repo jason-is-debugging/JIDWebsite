@@ -68,6 +68,23 @@ const ancestors = ref<DriveAncestor[]>([])
 /** 当前目录名 */
 const currentName = ref('根目录')
 
+/**
+ * 当前目录的路径 —— 独立于「选中节点」的路径
+ *
+ * ⚠️ **为什么必须分开**：`selectedNodeId`（权限面板的目标）
+ *    与 `currentDirId`（列表所在目录）是两个独立状态（UI 设计 §3.2）。
+ *    管理员在根目录的列表里点了 `media`（只是选中，没进目录），
+ *    此时「新建文件夹」的落点仍然是**当前目录**（根）。
+ *
+ *    曾经这里读的是 `detail.path`（选中节点的路径），
+ *    导致对话框显示「创建到：/media」但实际提交 `parent_id = 根` ——
+ *    **显示与落点不一致**，管理员会在错误的目录下建目录。
+ *
+ *    面包屑也用这份数据 —— 面包屑描述的是**当前列表在哪一层**，
+ *    不是「权限面板选中了谁」。
+ */
+const currentDirPath = ref('')
+
 /** 列表加载中 */
 const loading = ref(false)
 
@@ -77,13 +94,18 @@ const listError = ref('')
 /** 详情加载中 */
 const detailLoading = ref(false)
 
+/** 权限保存中 —— 由页面层持有，面板只接收 prop */
+const permissionSaving = ref(false)
+
 /** 已选中的节点 ID 列表（批量权限） */
 const selectedIds = ref<number[]>([])
 
 /** 请求序号 —— 丢弃过期响应，避免快速切换目录时显示错乱 */
 let requestSeq = 0
 
-/** 加载当前目录的内容列表 */
+/**
+ * 加载当前目录的内容列表
+ */
 async function loadChildren(dirId: number): Promise<void> {
   const seq = ++requestSeq
   loading.value = true
@@ -103,18 +125,61 @@ async function loadChildren(dirId: number): Promise<void> {
 }
 
 /**
- * 加载节点详情 —— 权限面板 + 面包屑 ancestors
+ * 加载**当前目录**自己的详情 —— 面包屑祖先链 + 完整路径
  *
- * ⚠️ 一次请求两个用途：详情本来就该调，面包屑的祖先链顺带就有了。
+ * ⚠️ **与「选中节点」的详情是两回事**：
+ *    `loadDetail` 拉的是**选中节点**（权限面板的目标），
+ *    面包屑与「创建到 / 上传到」路径描述的是**当前列表所在目录**。
+ *    两者可以是不同的节点（UI 设计 §3.2 明确它们是独立状态）。
+ *
+ *    ⚠️ 内容列表接口的 `node` 不带 path（契约 §3.3），
+ *    只能从目录自己的详情拿。
+ */
+/**
+ * 加载**当前目录**自己的详情 —— 面包屑祖先链 + 完整路径
+ *
+ * ⚠️ **与「选中节点」的详情是两回事**：
+ *    `loadDetail` 拉的是**选中节点**（权限面板的目标），
+ *    面包屑与「创建到 / 上传到」路径描述的是**当前列表所在目录**。
+ *    两者可以是不同的节点（UI 设计 §3.2 明确它们是独立状态）。
+ *
+ *    ⚠️ 内容列表接口的 `node` 不带 path（契约 §3.3），
+ *    只能从目录自己的详情拿。
+ *
+ * ⚠️ **请求序号** —— 与 `loadChildren` 同样的竞态：
+ *    快速切目录时，先发的请求可能后到 → 旧响应把路径写回去，
+ *    面包屑与「创建到」路径就会显示上一层。
+ */
+let currentDirSeq = 0
+
+async function loadCurrentDir(dirId: number): Promise<void> {
+  const seq = ++currentDirSeq
+  try {
+    const res = await getAdminNode(dirId)
+    if (seq !== currentDirSeq) return
+    currentDirPath.value = res.path
+    ancestors.value = res.ancestors
+    currentName.value = res.name
+  } catch {
+    if (seq !== currentDirSeq) return
+    // 拿不到就退化：面包屑只显示当前目录名
+    currentDirPath.value = ''
+    ancestors.value = []
+  }
+}
+
+/**
+ * 加载节点详情 —— 权限面板的数据源
+ *
+ * ⚠️ **不写 ancestors** —— 面包屑的祖先链描述的是「当前列表在哪一层」，
+ *    由 [`loadCurrentDir`] 负责。选中节点与当前目录可以是不同的节点，
+ *    这里写会把面包屑串到别的分支上。
  */
 async function loadDetail(nodeId: number): Promise<void> {
   detailLoading.value = true
   try {
     const res = await getAdminNode(nodeId)
     detail.value = res
-    ancestors.value = res.ancestors
-    // 后台详情是扁平的 DriveNodeDetail —— 节点字段直接铺在顶层，没有 node 包装层
-    currentName.value = res.name
   } catch {
     detail.value = null
   } finally {
@@ -134,6 +199,8 @@ async function refreshAfterMutation(): Promise<void> {
   const res = await getAdminTree(currentDirId.value)
   adminStore.putNodes(res.items)
   adminStore.markLoaded(currentDirId.value, res.items.map((i) => i.id))
+  // 刷新当前目录的路径与面包屑 —— 重命名/移动后路径会变
+  await loadCurrentDir(currentDirId.value)
   // 权限面板重新拉 —— 目标节点自身的生效值也变了
   if (selectedNodeId.value !== null) {
     await loadDetail(selectedNodeId.value)
@@ -221,14 +288,6 @@ const moveSubmitting = ref(false)
 const panelDrawerVisible = ref(false)
 
 /* ---------------- 操作 ---------------- */
-
-/** 当前目录的完整路径 —— 面包屑的最后一环 */
-const currentDirPath = computed(() => {
-  // 后台详情是扁平的 DriveNodeDetail（没有 node 包装层）
-  const self = detail.value?.path ?? ''
-  if (self) return self
-  return ancestors.value.map((a) => a.path).filter(Boolean).join('/')
-})
 
 /** 批量权限对话框要展示的节点 */
 const batchNodes = computed(() =>
@@ -339,10 +398,15 @@ async function handleDeleteConfirm(): Promise<void> {
 async function handleSavePermission(permission: Permission): Promise<void> {
   const target = detail.value
   if (!target) return
+  permissionSaving.value = true
   try {
     await mutations.savePermission(target.id, permission)
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : '保存失败，请稍后再试')
+  } finally {
+    // ⚠️ 无论成败都要复位 —— 否则「保存权限」按钮永久 loading 且 disabled，
+    //    管理员第一次保存后**再也无法保存任何权限**。
+    permissionSaving.value = false
   }
 }
 
@@ -395,16 +459,34 @@ async function handleUploadDone(node: DriveNodeAdmin): Promise<void> {
 watch(items, () => mutations.bindList(items.value))
 mutations.bindRefresh(refreshAfterMutation)
 
-onMounted(async () => {
+/**
+ * 首次挂载 —— 从 URL 读当前目录
+ *
+ * ⚠️ **只设 `currentDirId`，不直接调 `loadChildren`** ——
+ *    设值会触发下面的 `watch(currentDirId)`，那里已经会加载。
+ *    两边都调 → 深链进来时列表接口被调**两次**（同一个 id，白跑一轮）。
+ */
+onMounted(() => {
   const raw = route.query.dir
   const id = Number.parseInt(typeof raw === 'string' ? raw : '', 10)
-  if (Number.isInteger(id) && id > 0) currentDirId.value = id
-  await loadChildren(currentDirId.value)
+  if (Number.isInteger(id) && id > 0) {
+    // 与初值相同 → watch 不会触发 → 这里必须自己加载一次
+    if (id === currentDirId.value) {
+      void loadChildren(currentDirId.value)
+      void loadCurrentDir(currentDirId.value)
+    } else {
+      currentDirId.value = id
+    }
+  } else {
+    void loadChildren(currentDirId.value)
+    void loadCurrentDir(currentDirId.value)
+  }
 })
 
-// 当前目录变化 → 刷新列表
+// 当前目录变化 → 刷新列表 + 当前目录的路径与面包屑
 watch(currentDirId, (id) => {
   void loadChildren(id)
+  void loadCurrentDir(id)
 })
 </script>
 <template>
@@ -509,6 +591,7 @@ watch(currentDirId, (id) => {
         <PermissionPanel
           :detail="detail"
           :loading="detailLoading"
+          :saving="permissionSaving"
           @save="handleSavePermission"
           @jump-to="handleJumpTo"
           @move-away="handleMoveAway"
@@ -525,6 +608,7 @@ watch(currentDirId, (id) => {
         <PermissionPanel
           :detail="detail"
           :loading="detailLoading"
+          :saving="permissionSaving"
           @save="handleSavePermission"
           @jump-to="handleJumpTo"
           @move-away="handleMoveAway"
