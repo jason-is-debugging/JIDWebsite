@@ -62,10 +62,22 @@ export PATH="$CARGO_HOME/bin:$HOME/zig:$PATH"
 #    而 toolchain 装在 ~/.rustup 下。
 #    不设这个变量时 rustup 找不到 toolchain，musl target 用不上。
 export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-# Rust 的 musl target 自带完整工具链，不需要 zig
+
+# ⚠️ musl 静态链接必须显式指定 linker 与 rustflags ——
+#    跟 build-musl.sh 完全一致，不要另起一套写法。
+#
+# - linker 用 zig-cc（wrapper 会把 target 固定成 musl）
+# - link-self-contained=no：不让 rustc 塞自己那套较老的 musl sysroot，
+#   它缺 pread64 / lstat64 等 SQLite 需要的符号，改由 zig 提供整套 musl
+# - target-feature=+crt-static：走静态链接路径，产出不依赖任何 .so
+#
 # 显式指定两个 bin —— reset-admin 必须与 jid-backend 同版本，
 # 否则旧工具会因为不认识新迁移而启动失败
-cargo build --release --target x86_64-unknown-linux-musl --bin jid-backend --bin reset-admin
+cargo build --release \
+  --target x86_64-unknown-linux-musl \
+  --bin jid-backend --bin reset-admin \
+  --config "target.x86_64-unknown-linux-musl.linker=\"$ROOT/docs/scripts/zig-cc\"" \
+  --config "target.x86_64-unknown-linux-musl.rustflags=[\"-C\",\"link-self-contained=no\",\"-C\",\"target-feature=+crt-static\"]"
 BIN="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/jid-backend"
 RESET_BIN="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/reset-admin"
 [ -f "$BIN" ] || die "编译产物不存在"
