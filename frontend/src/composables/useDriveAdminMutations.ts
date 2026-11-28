@@ -54,13 +54,42 @@ export function useDriveAdminMutations() {
    *    直接统计会偏小 —— 管理员看到的数字必须是删除范围的真值。
    */
   async function ensureSubtreeLoaded(id: number): Promise<void> {
-    const node = adminStore.nodeOf(id)
-    if (!node) return
-    // 叶子不需要加载
-    if (!node.hasChildren) return
+    const node = adminStore.nodeOf(id) ?? listItems.find((i) => i.id === id)
+
+    // 文件永远是叶子
+    if (node && node.kind === 'file') return
+
+    // ⚠️ **节点完全不在前端手上时也要继续加载**。
+    //
+    // 管理员可能从没展开过目录树 —— store 里只有树展开过的节点，
+    // 内容列表（listItems）里的节点不在 store 里。
+    // 原来这里 `if (!node) return` 直接放弃 →
+    // 子树从未加载 → 统计必然不完整，且**文件数是 0**。
+    if (!node) {
+      await loadSubtree(id)
+      return
+    }
+
+    // ⚠️ `hasChildren` 只有树节点（DriveTreeNode）有。
+    //    内容列表条目（DriveNodeAdmin）没有这个字段 → undefined。
+    //    **undefined 不等于「没有子节点」** —— 那只是「不知道」，
+    //    直接当叶子会漏掉整棵子树。
+    //    所以只有明确为 false 才算叶子。
+    const hasChildren = 'hasChildren' in node ? node.hasChildren : undefined
+    if (hasChildren === false) return
+
     // 已经完整加载过
     if (adminStore.isFullyLoaded(id)) return
 
+    await loadSubtree(id)
+  }
+
+  /**
+   * 加载某节点的直接子节点，并递归展开其中还有子节点的目录
+   *
+   * 抽出来是因为「已知节点」和「未知节点」两条路径都要做同一件事。
+   */
+  async function loadSubtree(id: number): Promise<void> {
     const res = await getAdminTree(id)
     adminStore.putNodes(res.items)
     adminStore.markLoaded(id, res.items.map((i) => i.id))
