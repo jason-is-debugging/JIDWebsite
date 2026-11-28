@@ -1,0 +1,318 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import FileIcon from '@/components/common/FileIcon.vue'
+import type { DriveTreeNode, DriveTreeResponse } from '@/types/drive'
+
+/**
+ * 网盘目录树 —— 访客 / 后台同构
+ *
+ * ⚠️ **唯一发请求的组件**（el-tree 的 lazy 模式要求 load 回调在组件内部）。
+ *    其余组件都不发请求，数据由页面层下传。
+ */
+
+const props = withDefaults(
+  defineProps<{
+    /** 访客 / 后台 —— 决定点击语义与节点渲染 */
+    mode: 'visitor' | 'admin'
+    /** 树接口。传函数而非固定 api —— 两个端的接口路径与鉴权要求不同 */
+    treeApi: (parentId: number) => Promise<DriveTreeResponse>
+    /** 当前选中的节点 ID */
+    currentId?: number | null
+    /** 树栏标题 */
+    title?: string
+    /** 树栏副标题 */
+    subtitle?: string
+  }>(),
+  {
+    currentId: null,
+    title: '网盘',
+    subtitle: '公开文件区',
+  },
+)
+
+const emit = defineEmits<{
+  /**
+   * 节点点击
+   *
+   * ⚠️ 带 `kind` —— 访客点文件要跳父目录、后台点文件要选中，
+   *    两种行为不同（UI 决策 D22），由页面层按 kind 分流。
+   */
+  'node-click': [node: DriveTreeNode]
+}>()
+
+/** 根节点 ID —— 契约 §2.2 固定为 1 */
+const ROOT_ID = 1
+
+/**
+ * 已加载节点表：id → 原始 DriveTreeNode
+ *
+ * ⚠️ **不依赖 Element Plus 的 node 对象读 kind**（它只有 label / children / leaf 等框架字段）。
+ *    用 Map 查表拿到原始节点，kind 100% 可靠。
+ *    也**绝不用 node.leaf 反推类型** —— 空目录也是 leaf（决策 D21）。
+ */
+const nodeMap = ref<Map<number, DriveTreeNode>>(new Map())
+
+/** 加载失败的节点 ID —— 显示重试图标 */
+const failedIds = ref<Set<number>>(new Set())
+
+/**
+ * 已加载目录 → 其子节点数量
+ *
+ * ⚠️ **判断「剪枝后为空」必须看"加载过的子节点数"，不能看"有没有加载过"**。
+ *    `nodeMap` 装的是**所有见过的节点**（含文件），不是"加载过子节点的目录"。
+ *    真正的判据是：该目录**已经展开过**，且**加载到的子节点数为 0**。
+ */
+const loadedChildCounts = ref<Map<number, number>>(new Map())
+
+/**
+ * el-tree 的 isLeaf 语义是「**是**叶子节点」，
+ * 契约的 has_children 语义是「**有**子节点」—— 两者方向相反。
+ *
+ * Element Plus 在懒加载模式下把用户给的 isLeaf **直接赋值**给节点状态
+ * （源码 node.mjs 的 updateLeafState：`this.isLeaf = this.isLeafByUser`），不做转换。
+ *
+ * ⚠️ 写成 `isLeaf: 'hasChildren'` 会让**所有目录都被当成叶子、永远展不开**。
+ *    该行为已被 `__tests__/isleaf-mapping.spec.ts` 锁定。
+ */
+function isLeafByHasChildren(data: { hasChildren?: boolean }): boolean {
+  return data.hasChildren !== true
+}
+
+/** el-tree 的 props 映射 */
+const treeProps = {
+  label: 'label',
+  children: 'children',
+  isLeaf: isLeafByHasChildren,
+}
+
+/**
+ * 契约节点 → el-tree 懒加载模式的数据项
+ *
+ * ⚠️ **空数组必须真的传 []**，不能传 undefined ——
+ *    el-tree 把 `children === undefined` 视为「还没加载」，会一直转圈。
+ *
+ * ⚠️ **必须带上 `kind`** —— 插槽里要靠它区分目录与文件。
+ *    空目录的 hasChildren 是 false，用它判断会把空目录显示成文件图标（决策 D21）。
+ */
+function toTreeItems(items: DriveTreeNode[]): Record<string, unknown>[] {
+  return items.map((item) => ({
+    id: item.id,
+    label: item.name,
+    kind: item.kind,
+    hasChildren: item.hasChildren,
+  }))
+}
+
+/**
+ * 懒加载回调
+ *
+ * ⚠️ **resolve 必须被无条件调用** —— 成功、失败、**空数组**三种情况都要调，
+ *    否则那个节点会永远转圈。
+ */
+async function handleLoad(node: unknown, resolve: (data: unknown[]) => void): Promise<void> {
+  // 根节点的 level 为 0，它请求的是根目录的内容
+  const level = (node as { level?: number } | null)?.level ?? 0
+  const parentId = level === 0 ? ROOT_ID : ((node as { key?: number }).key ?? ROOT_ID)
+
+  try {
+    const res = await props.treeApi(parentId)
+    const next = new Map(nodeMap.value)
+    for (const item of res.items) next.set(item.id, item)
+    nodeMap.value = next
+
+    const failed = new Set(failedIds.value)
+    failed.delete(parentId)
+    failedIds.value = failed
+
+    // 记录「这个目录已加载过，加载到的子节点数」——
+    // 剪枝后为空的判据就是「加载过了，但子节点数为 0」
+    const counts = new Map(loadedChildCounts.value)
+    counts.set(parentId, res.items.length)
+    loadedChildCounts.value = counts
+
+    // ✅ 必须调用 resolve，且传数组（哪怕空）
+    resolve(toTreeItems(res.items))
+  } catch {
+    // ⚠️ 失败也要 resolve，否则 loading 永远转圈
+    resolve([])
+    const failed = new Set(failedIds.value)
+    failed.add(parentId)
+    failedIds.value = failed
+  }
+}
+
+/** 节点点击 —— 查表拿原始节点，kind 一定有 */
+function handleNodeClick(node: unknown): void {
+  const id = (node as { key?: number }).key
+  if (typeof id !== 'number') return
+  const item = nodeMap.value.get(id)
+  if (!item) return
+  emit('node-click', item)
+}
+
+/**
+ * 某节点展开后是否是「剪枝后为空的目录」
+ *
+ * ⚠️ **必须先判断 kind === 'dir'** —— 文件节点永远不显示
+ *    「此目录下没有可公开的内容」（决策 D21）。
+ *
+ * ⚠️ 判据是「**已经加载过**，且**加载到的子节点数为 0**」——
+ *    不是「还没加载过」。没加载过的目录此刻正在转圈，谈不上空不空。
+ */
+function isPrunedEmptyDir(nodeId: number): boolean {
+  const node = nodeMap.value.get(nodeId)
+  if (!node || node.kind !== 'dir') return false
+  const count = loadedChildCounts.value.get(nodeId)
+  return count !== undefined && count === 0
+}
+
+/** 树是否为空（根下没有任何可见子节点） */
+const isEmpty = computed(() => nodeMap.value.size === 0)
+
+/** 根节点是否加载失败 */
+const rootFailed = computed(() => failedIds.value.has(ROOT_ID))
+</script>
+
+<template>
+  <div class="drive-tree">
+    <!-- 树栏标题 -->
+    <header class="drive-tree__head">
+      <h2 class="drive-tree__title">{{ props.title }}</h2>
+      <p class="drive-tree__subtitle">{{ props.subtitle }}</p>
+    </header>
+
+    <!-- 树体 -->
+    <div class="drive-tree__body">
+      <!-- 加载失败 -->
+      <div v-if="rootFailed" class="drive-tree__state">
+        <p class="drive-tree__state-text">目录加载失败</p>
+        <p class="drive-tree__state-hint">服务暂时无法访问，请稍后再试。</p>
+      </div>
+
+      <!-- 树 -->
+      <el-tree
+        v-else
+        class="drive-tree__el"
+        node-key="id"
+        lazy
+        :load="handleLoad"
+        :props="treeProps"
+        :data="[]"
+        :expand-on-click-node="false"
+        :highlight-current="false"
+        @node-click="handleNodeClick"
+      >
+        <template #default="{ data }">
+          <span class="drive-tree__node">
+            <!--
+              ⚠️ 图标按 `kind` 判定，**不能用 hasChildren** ——
+                 空目录的 hasChildren 是 false，用它判断会把空目录显示成文件图标。
+            -->
+            <FileIcon :kind="data.kind" :name="data.label" class="drive-tree__node-icon" />
+            <span class="drive-tree__node-label" :title="data.label">{{ data.label }}</span>
+            <!-- 剪枝后为空的目录提示 -->
+            <span v-if="isPrunedEmptyDir(data.id)" class="drive-tree__pruned">
+              此目录下没有可公开的内容
+            </span>
+          </span>
+        </template>
+      </el-tree>
+
+      <!-- 空态 -->
+      <p v-if="isEmpty" class="drive-tree__empty">网盘里还没有内容</p>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.drive-tree {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background-color: var(--color-bg-surface);
+}
+
+.drive-tree__head {
+  flex-shrink: 0;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border-bottom: 1px solid var(--color-border-lighter);
+}
+
+.drive-tree__title {
+  font-size: var(--font-size-h3);
+  font-weight: 600;
+  line-height: var(--line-height-h3);
+  color: var(--color-text-primary);
+}
+
+.drive-tree__subtitle {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  color: var(--color-text-secondary);
+}
+
+.drive-tree__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-2);
+}
+
+.drive-tree__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-3);
+  text-align: center;
+}
+
+.drive-tree__state-text {
+  font-size: var(--font-size-body);
+  font-weight: 500;
+  color: var(--color-danger);
+}
+
+.drive-tree__state-hint {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.drive-tree__empty {
+  padding: var(--space-6) var(--space-3);
+  text-align: center;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.drive-tree__node {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.drive-tree__node-icon {
+  flex-shrink: 0;
+}
+
+.drive-tree__node-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 剪枝提示：12px 灰字，只在展开后的目录下方出现 */
+.drive-tree__pruned {
+  flex-shrink: 0;
+  font-size: var(--font-size-micro);
+  color: var(--color-text-placeholder);
+}
+
+/* 目录行高 32px，与 UI 设计 §3.4 一致 */
+:deep(.el-tree-node__content) {
+  height: 32px;
+  border-radius: var(--radius-md);
+}
+</style>

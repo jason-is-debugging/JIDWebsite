@@ -38,6 +38,15 @@
   /* Element Plus 的链接色，与主色区分开（用于纯文字链接） */
   --color-inherit: #409eff;
 
+  /* ---------- 阻断紫（阶段二新增） ----------
+   * 唯一的新增色值。用在「自身标记与实际生效不一致」的场合：
+   * 自身 public 但被 private 祖先阻断时，实际生效那一枚用紫，
+   * 与「自己设的私有」（橙）视觉上区分开 —— 两者的处置方式完全相反
+   * （放开上级 vs 放开自己），同色会让管理员误读（UI 设计决策 D2）
+   */
+  --color-blocked: #7c4dff;
+  --color-blocked-light-9: #f2eeff;
+
   /* ---------- 中性色阶 ---------- */
   --color-bg-base: #f7f8fa;
   --color-bg-surface: #ffffff;

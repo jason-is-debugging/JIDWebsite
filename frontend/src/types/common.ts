@@ -25,6 +25,18 @@ export enum ApiCode {
   FORBIDDEN = 30001,
   RESOURCE_NOT_VISIBLE = 30002,
 
+  // 5xxxx 网盘（契约 §1.5）
+  NODE_NOT_FOUND = 50001,
+  NAME_CONFLICT = 50002,
+  PATH_OUT_OF_ROOT = 50003,
+  NODE_TYPE_NOT_ALLOWED = 50004,
+  /** 根目录不能删除 / 移动 / 改名 / 设权限 */
+  ROOT_NODE_PROTECTED = 50005,
+  /** 不能把节点移动到它自己的子目录下 */
+  MOVE_INTO_OWN_DESCENDANT = 50006,
+  /** 文件名不合法（含路径穿越字符、扩展名被拒） */
+  INVALID_FILE_NAME = 50007,
+
   // 6xxxx 配置与系统
   CONFIG_INVALID = 60001,
   DATABASE_UNAVAILABLE = 60002,

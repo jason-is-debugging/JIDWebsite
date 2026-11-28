@@ -7,6 +7,29 @@ export type Permission = 'public' | 'private' | 'inherit'
 /** 角色 —— 契约 §1.5 */
 export type Role = 'guest' | 'admin'
 
+/**
+ * 网盘节点类型 —— 契约 §1.4
+ *
+ * ⚠️ **类型判定必须读这个字段**，不能用 `has_children` 推断：
+ * 空目录与文件的 `has_children` 都是 false（设计决策 D21）。
+ */
+export type DriveNodeKind = 'file' | 'dir'
+
+/** 网盘访问视角 —— 契约 §1.4。阶段二仅登记，不实现 */
+export type DriveNodeRole = 'guest' | 'admin'
+
+/**
+ * 网盘权限的**实际生效值** —— 只有两种可能
+ *
+ * 与 `Permission`（自身标记，三种）语义不同，不可混用：
+ * - `permission` → 权限面板三选一的选中态
+ * - `effectivePermission` → 访客能不能看到
+ */
+export type EffectivePermission = 'public' | 'private'
+
+/** 生效权限的来源 —— 契约 §3.1 */
+export type PermissionSource = 'self' | 'inherited' | 'default'
+
 /** 社交链接类型 —— 契约 §1.5 */
 export type SocialLinkKind =
   | 'github'
