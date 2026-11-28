@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import FileIcon from '@/components/common/FileIcon.vue'
 import type { DriveTreeNode, DriveTreeResponse } from '@/types/drive'
+import { DRIVE_ROOT_ID as ROOT_ID } from '@/utils/driveConstants'
 
 /**
  * 网盘目录树 —— 访客 / 后台同构
@@ -41,7 +42,6 @@ const emit = defineEmits<{
 }>()
 
 /** 根节点 ID —— 契约 §2.2 固定为 1 */
-const ROOT_ID = 1
 
 /**
  * 已加载节点表：id → 原始 DriveTreeNode

@@ -5,6 +5,7 @@ import PermissionTag from '@/components/common/PermissionTag.vue'
 import { buildDownloadUrl, resolveApiPath } from '@/api/drive'
 import { displayEffective, isBlocked } from '@/utils/driveTree'
 import type { DriveNodeAdmin } from '@/types/drive'
+import { DRIVE_ROOT_ID as ROOT_ID } from '@/utils/driveConstants'
 
 /**
  * 后台网盘内容表
@@ -36,11 +37,10 @@ const emit = defineEmits<{
   /** 双击某行 —— 目录进入 */
   'enter': [node: DriveNodeAdmin]
   /** 行内操作 */
-  action: [node: DriveNodeAdmin, action: 'rename' | 'move' | 'download' | 'delete']
+  action: [node: DriveNodeAdmin, action: 'rename' | 'move' | 'move-to-public' | 'download' | 'delete']
 }>()
 
 /** 根节点 ID —— 契约 §2.2 固定为 1 */
-const ROOT_ID = 1
 
 /** 该节点是否是受保护的根节点 */
 function isRoot(node: DriveNodeAdmin): boolean {
@@ -150,6 +150,15 @@ function toggleAll(checked: boolean): void {
             <el-button link type="primary" size="small" @click="emit('action', node, 'move')">
               移动
             </el-button>
+            <el-button
+              link
+              type="primary"
+              size="small"
+              :disabled="isRoot(node)"
+              @click="emit('action', node, 'move-to-public')"
+            >
+              移到公开目录
+            </el-button>
             <a
               v-if="node.kind === 'file'"
               class="drive-admin-table__link"
@@ -225,6 +234,15 @@ function toggleAll(checked: boolean): void {
           </el-button>
           <el-button
             link
+            type="primary"
+            size="small"
+            :disabled="isRoot(node)"
+            @click="emit('action', node, 'move-to-public')"
+          >
+            移到公开目录
+          </el-button>
+          <el-button
+            link
             type="danger"
             size="small"
             :disabled="isRoot(node)"
@@ -275,7 +293,8 @@ function toggleAll(checked: boolean): void {
 }
 
 .drive-admin-table__th--act {
-  width: 200px;
+  /* 5 个操作（重命名 / 移动 / 移到公开目录 / 下载 / 删除） */
+  width: 280px;
   text-align: right;
 }
 

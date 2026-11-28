@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useDialogWidth } from '@/composables/useDialogWidth'
 import { formatBytes, type DeleteStats } from '@/utils/driveTree'
 import type { DriveNodeAdmin } from '@/types/drive'
 
@@ -55,13 +56,16 @@ const summary = computed(() => {
   if (stats.totalBytes > 0) parts.push(formatBytes(stats.totalBytes))
   return parts.join(' · ')
 })
+
+/** 弹窗宽度 —— 移动端全屏（UI §6.2） */
+const dialogWidth = useDialogWidth('480px')
 </script>
 
 <template>
   <el-dialog
     :model-value="modelValue"
     title="删除确认"
-    width="480px"
+    :width="dialogWidth"
     append-to-body
     :close-on-click-modal="!deleting"
     @update:model-value="emit('update:modelValue', $event)"
@@ -106,15 +110,17 @@ const summary = computed(() => {
     </div>
 
     <template #footer>
-      <el-button :disabled="deleting" @click="emit('update:modelValue', false)">取消</el-button>
-      <el-button
-        type="danger"
-        :disabled="!acknowledged || counting || deleting"
-        :loading="deleting"
-        @click="emit('confirm')"
-      >
-        确认删除
-      </el-button>
+      <div class="drive-delete__footer">
+        <el-button :disabled="deleting" @click="emit('update:modelValue', false)">取消</el-button>
+        <el-button
+          type="danger"
+          :disabled="!acknowledged || counting || deleting"
+          :loading="deleting"
+          @click="emit('confirm')"
+        >
+          确认删除
+        </el-button>
+      </div>
     </template>
   </el-dialog>
 </template>
@@ -205,5 +211,23 @@ const summary = computed(() => {
 
 .drive-delete__ack {
   margin-top: var(--space-4);
+}
+
+/* 底部操作区 —— 移动端按钮通栏（UI §6.2：确认按钮在底部吸底） */
+.drive-delete__footer {
+  display: flex;
+  gap: var(--space-2);
+}
+
+@media (max-width: 767px) {
+  /* 移动端：确认按钮占满整行，避免窄屏下点不中 */
+  .drive-delete__footer {
+    flex-direction: column;
+  }
+
+  .drive-delete__footer :deep(.el-button) {
+    width: 100%;
+    margin-left: 0;
+  }
 }
 </style>

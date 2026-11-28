@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useDialogWidth } from '@/composables/useDialogWidth'
 
 /**
  * 新建文件夹 / 重命名对话框
@@ -47,6 +48,9 @@ watch(
 /** 标题 */
 const title = computed(() => (props.mode === 'create' ? '新建文件夹' : '重命名'))
 
+/** 弹窗宽度 —— 移动端全屏（UI §6.2） */
+const dialogWidth = useDialogWidth('480px')
+
 /** 是否可提交 —— 空名不给提交 */
 const canSubmit = computed(() => name.value.trim().length > 0)
 
@@ -60,7 +64,7 @@ function handleSubmit(): void {
   <el-dialog
     :model-value="modelValue"
     :title="title"
-    width="480px"
+    :width="dialogWidth"
     append-to-body
     @update:model-value="emit('update:modelValue', $event)"
   >

@@ -4,6 +4,8 @@
   flex-direction: column;
   height: calc(100vh - var(--layout-admin-header-height) - var(--space-5) * 2);
   min-height: 480px;
+  /* 移动端底部吸底 Tab 的高度 —— UI 设计 §6.2：吸底 Tab，高 48px */
+  --drive-admin-tabs-height: 48px;
 }
 
 .drive-admin-view__tabs {
@@ -138,6 +140,101 @@
   .drive-admin-view__main {
     width: 100%;
     flex: 1 1 auto;
+  }
+}
+
+/*
+ * ============ G1 · 移动端底部吸底 Tab ============
+ *
+ * UI 设计 §6.2：后台端「吸底 Tab，高 48px」；响应式速查表「底部 Tab：目录 / 文件 / 权限」。
+ *
+ * ⚠️ **DOM 顺序不变**（Tab 仍在内容之上）—— 视觉位置靠 flex `order` 挪到末尾，
+ *    再用 `position: sticky; bottom: 0` 吸住。
+ *    为什么不直接改 DOM 顺序：那会让「Tab 在内容之上」的读屏顺序与视觉顺序不一致，
+ *    而 `order` 只改视觉不改 DOM，两边都满足。
+ *
+ * `order` 的额外好处：Tab 成为 flex 容器最后一个子项后**自带 48px 的布局空间**，
+ * 不会被压在内容上面 —— 内容区不需要额外的 padding 补偿。
+ *
+ * ⚠️ 桌面端（≥768px）完全不受影响 —— 下面的规则全在媒体查询里。
+ */
+@media (max-width: 767px) {
+  .drive-admin-view__tabs {
+    /* 挪到 flex 容器末尾 —— 视觉上就是最下面 */
+    order: 99;
+    position: sticky;
+    bottom: 0;
+    z-index: 30;
+    height: var(--drive-admin-tabs-height);
+    /* 吸底后分隔线在顶部，不再在底部 */
+    border-bottom: none;
+    border-top: 1px solid var(--color-border-lighter);
+    padding: var(--space-2);
+  }
+
+  .drive-admin-view__tab {
+    height: 34px;
+  }
+
+  /*
+   * 列表最后一行不能被吸底 Tab 盖住。
+   *
+   * 常态下 Tab 是 `.drive-admin-view` 的 flex 子项（order 99 排在最后），
+   * 天然占着自己的 48px，不会压住内容 —— 但视口极矮时
+   * （`min-height: 480px` 生效导致整页可滚动）吸底会盖住列表底部，
+   * 所以给滚动区留一格余量。
+   */
+  .drive-admin-view__content {
+    padding-bottom: var(--drive-admin-tabs-height);
+  }
+}
+
+/*
+ * ============ G3 · 移动端底部吸底操作条 ============
+ *
+ * UI 设计 §6.2 要点表：「操作条 | 阶段一的做法：**底部 sticky**，按钮通栏并排」；
+ * 响应式速查表：「后台操作条 | 内容区顶部 sticky | **底部 sticky，按钮通栏**」。
+ *
+ * ⚠️ 375px 下三个文字按钮 + 「已选 N 项」提示横排放不下 ——
+ *    所以 `flex-wrap: wrap` + 按钮 `flex: 1`，提示独占一行。
+ */
+@media (max-width: 767px) {
+  .drive-admin-view__actions {
+    /* 挪到内容区末尾 —— 视觉上在底部 */
+    order: 99;
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+    border-bottom: none;
+    border-top: 1px solid var(--color-border-lighter);
+    padding: var(--space-2) var(--space-4);
+    background-color: var(--color-bg-surface);
+  }
+
+  /*
+   * 按钮通栏并排。
+   * ⚠️ 「批量设权限」被 `el-tooltip` 包了一层 `<span>`（禁用态要靠它才能触发提示），
+   *    所以要 flex 的是**直接子元素**，再让里面的按钮撑满。
+   *
+   * ⚠️ 用 `:not()` 把「已选 N 项」提示排除掉 —— 它要独占一行，
+   *    不能跟按钮抢同一行的宽度。
+   */
+  .drive-admin-view__actions > *:not(.drive-admin-view__selected) {
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+
+  .drive-admin-view__actions :deep(.el-button) {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  /* 「已选 N 项」提示独占一行 —— 三个按钮已经占满第一行 */
+  .drive-admin-view__selected {
+    flex: 0 0 100%;
+    text-align: center;
   }
 }
 

@@ -53,6 +53,7 @@ import {
   ElTag,
   ElTooltip,
   ElTree,
+  ElTreeSelect,
   ElUpload,
 } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
@@ -82,6 +83,7 @@ import 'element-plus/theme-chalk/el-switch.css'
 import 'element-plus/theme-chalk/el-tag.css'
 import 'element-plus/theme-chalk/el-tooltip.css'
 import 'element-plus/theme-chalk/el-tree.css'
+import 'element-plus/theme-chalk/el-tree-select.css'
 import 'element-plus/theme-chalk/el-upload.css'
 
 /** 用到的组件 */
@@ -108,6 +110,7 @@ const COMPONENTS = [
   ElTag,
   ElTooltip,
   ElTree,
+  ElTreeSelect,
   ElUpload,
 ]
 

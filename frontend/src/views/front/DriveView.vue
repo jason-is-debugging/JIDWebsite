@@ -10,6 +10,7 @@ import { ApiCode, ApiError } from '@/types/common'
 import { normalizeCode } from '@/utils/error'
 import { useMediaQuery } from '@/composables/useMediaQuery'
 import type { DriveAncestor, DriveTreeNode, PublicDriveNode } from '@/types/drive'
+import { DRIVE_ROOT_ID as ROOT_ID } from '@/utils/driveConstants'
 
 /**
  * 访客网盘页
@@ -21,7 +22,6 @@ import type { DriveAncestor, DriveTreeNode, PublicDriveNode } from '@/types/driv
  */
 
 /** 根节点 ID —— 契约 §2.2 固定为 1 */
-const ROOT_ID = 1
 
 const route = useRoute()
 const router = useRouter()

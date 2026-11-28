@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import DriveTree from '@/components/common/DriveTree.vue'
 import DriveBreadcrumb from '@/components/common/DriveBreadcrumb.vue'
 import DriveAdminTable from '@/components/admin/DriveAdminTable.vue'
@@ -11,12 +10,13 @@ import DriveDeleteDialog from '@/components/admin/DriveDeleteDialog.vue'
 import DriveNameDialog from '@/components/admin/DriveNameDialog.vue'
 import DrivePermissionBatchDialog from '@/components/admin/DrivePermissionBatchDialog.vue'
 import DriveMoveDialog from '@/components/admin/DriveMoveDialog.vue'
-import { getAdminChildren, getAdminNode, getAdminTree } from '@/api/driveAdmin'
-import { useDriveAdminStore } from '@/stores/driveAdmin'
+import { getAdminTree } from '@/api/driveAdmin'
 import { useDriveAdminMutations } from '@/composables/useDriveAdminMutations'
+import { useDriveAdminDialogs } from '@/composables/useDriveAdminDialogs'
+import { useDriveAdminData } from '@/composables/useDriveAdminData'
 import { useMediaQuery } from '@/composables/useMediaQuery'
-import type { DeleteStats } from '@/utils/driveTree'
-import type { DriveAncestor, DriveNodeAdmin, DriveNodeDetail, DriveTreeNode } from '@/types/drive'
+import { DRIVE_ROOT_ID } from '@/utils/driveConstants'
+import type { DriveNodeAdmin, DriveTreeNode } from '@/types/drive'
 import type { Permission } from '@/types/enums'
 
 /**
@@ -29,16 +29,18 @@ import type { Permission } from '@/types/enums'
  *    - `currentDirId` → 右侧列表当前显示的目录
  *    后台点文件是**选中**而不是跳转 —— 管理员常要改单个文件的权限标记。
  *
- * ⚠️ 写操作（新建 / 删除 / 改权限 / 移动）都在 `useDriveAdminMutations` 里 ——
- *    它们共用「变更后刷新列表与树」这套逻辑，摊在页面里会让页面爆到 800 行。
+ * ⚠️ **这个文件只留「布局 + 交互编排」**：
+ *    - 数据加载 → `useDriveAdminData`
+ *    - 五个对话框的状态与提交 → `useDriveAdminDialogs`
+ *    - 写操作（新建 / 删除 / 改权限 / 移动）→ `useDriveAdminMutations`
+ *    摊在页面里会让页面超过 300 行的项目约定上限。
  */
 
 /** 根节点 ID —— 契约 §2.2 固定为 1 */
-const ROOT_ID = 1
+const ROOT_ID = DRIVE_ROOT_ID
 
 const route = useRoute()
 const router = useRouter()
-const adminStore = useDriveAdminStore()
 const mutations = useDriveAdminMutations()
 
 /** 移动端判定 —— <768px */
@@ -50,162 +52,102 @@ const isWide = useMediaQuery('(min-width: 1280px)')
 type MobileTab = 'tree' | 'list' | 'perm'
 const mobileTab = ref<MobileTab>('list')
 
-/** 当前列表所在目录 */
-const currentDirId = ref(ROOT_ID)
-
-/** 权限面板的目标节点（选中态） */
-const selectedNodeId = ref<number | null>(null)
-
-/** 选中的节点详情 —— 权限面板的数据源 */
-const detail = ref<DriveNodeDetail | null>(null)
-
-/** 内容列表 */
-const items = ref<DriveNodeAdmin[]>([])
-
-/** 祖先链 */
-const ancestors = ref<DriveAncestor[]>([])
-
-/** 当前目录名 */
-const currentName = ref('根目录')
-
-/**
- * 当前目录的路径 —— 独立于「选中节点」的路径
- *
- * ⚠️ **为什么必须分开**：`selectedNodeId`（权限面板的目标）
- *    与 `currentDirId`（列表所在目录）是两个独立状态（UI 设计 §3.2）。
- *    管理员在根目录的列表里点了 `media`（只是选中，没进目录），
- *    此时「新建文件夹」的落点仍然是**当前目录**（根）。
- *
- *    曾经这里读的是 `detail.path`（选中节点的路径），
- *    导致对话框显示「创建到：/media」但实际提交 `parent_id = 根` ——
- *    **显示与落点不一致**，管理员会在错误的目录下建目录。
- *
- *    面包屑也用这份数据 —— 面包屑描述的是**当前列表在哪一层**，
- *    不是「权限面板选中了谁」。
- */
-const currentDirPath = ref('')
-
-/** 列表加载中 */
-const loading = ref(false)
-
-/** 列表错误 */
-const listError = ref('')
-
-/** 详情加载中 */
-const detailLoading = ref(false)
-
-/** 权限保存中 —— 由页面层持有，面板只接收 prop */
-const permissionSaving = ref(false)
+/** 权限面板抽屉（<1280px） */
+const panelDrawerVisible = ref(false)
 
 /** 已选中的节点 ID 列表（批量权限） */
 const selectedIds = ref<number[]>([])
 
-/** 请求序号 —— 丢弃过期响应，避免快速切换目录时显示错乱 */
-let requestSeq = 0
+/* ---------------- 数据 ---------------- */
+
+const {
+  currentDirId,
+  selectedNodeId,
+  detail,
+  items,
+  ancestors,
+  currentName,
+  currentDirPath,
+  loading,
+  listError,
+  detailLoading,
+  loadChildren,
+  loadCurrentDir,
+  refreshAfterMutation,
+  selectNode,
+} = useDriveAdminData()
+
+/* ---------------- 对话框 ---------------- */
 
 /**
- * 加载当前目录的内容列表
+ * 五个对话框的开关状态与提交逻辑
+ *
+ * ⚠️ **纯搬移** —— 原先这些 ref 与 handler 都摊在页面文件里，
+ *    把页面撑到 666 行（项目约定上限 300 行）。
  */
-async function loadChildren(dirId: number): Promise<void> {
-  const seq = ++requestSeq
-  loading.value = true
-  listError.value = ''
-  try {
-    const res = await getAdminChildren(dirId)
-    if (seq !== requestSeq) return
-    items.value = res.items
-    currentName.value = res.node.name
-  } catch (err) {
-    if (seq !== requestSeq) return
-    items.value = []
-    listError.value = err instanceof Error ? err.message : '文件列表加载失败'
-  } finally {
-    if (seq === requestSeq) loading.value = false
-  }
-}
+const dialogs = useDriveAdminDialogs({
+  mutations,
+  currentDirId: () => currentDirId.value,
+  currentDirPath: () => currentDirPath.value,
+  items: () => items.value,
+  selectedIds: () => selectedIds.value,
+  detail: () => detail.value,
+  onDeleted: (node) => {
+    // 若删的是当前目录 → 回到父目录
+    if (currentDirId.value === node.id) {
+      currentDirId.value = node.parentId ?? ROOT_ID
+    }
+  },
+  onSelectionCleared: () => {
+    // 若删的是选中的节点 → 清空选中
+    if (selectedNodeId.value !== null) {
+      selectedNodeId.value = null
+      detail.value = null
+    }
+  },
+})
 
 /**
- * 加载**当前目录**自己的详情 —— 面包屑祖先链 + 完整路径
+ * 解构对话框的状态与提交函数
  *
- * ⚠️ **与「选中节点」的详情是两回事**：
- *    `loadDetail` 拉的是**选中节点**（权限面板的目标），
- *    面包屑与「创建到 / 上传到」路径描述的是**当前列表所在目录**。
- *    两者可以是不同的节点（UI 设计 §3.2 明确它们是独立状态）。
- *
- *    ⚠️ 内容列表接口的 `node` 不带 path（契约 §3.3），
- *    只能从目录自己的详情拿。
+ * ⚠️ **为什么要解构** —— 模板里写 `dialogs.nameVisible.value` 能跑，
+ *    但 Vue 模板只对**顶层** setup 返回值做 ref 自动解包，
+ *    嵌套在对象里的 ref 必须手写 `.value`。
  */
-/**
- * 加载**当前目录**自己的详情 —— 面包屑祖先链 + 完整路径
- *
- * ⚠️ **与「选中节点」的详情是两回事**：
- *    `loadDetail` 拉的是**选中节点**（权限面板的目标），
- *    面包屑与「创建到 / 上传到」路径描述的是**当前列表所在目录**。
- *    两者可以是不同的节点（UI 设计 §3.2 明确它们是独立状态）。
- *
- *    ⚠️ 内容列表接口的 `node` 不带 path（契约 §3.3），
- *    只能从目录自己的详情拿。
- *
- * ⚠️ **请求序号** —— 与 `loadChildren` 同样的竞态：
- *    快速切目录时，先发的请求可能后到 → 旧响应把路径写回去，
- *    面包屑与「创建到」路径就会显示上一层。
- */
-let currentDirSeq = 0
+const {
+  nameVisible,
+  nameMode,
+  nameTarget,
+  nameSubmitting,
+  nameFieldError,
+  uploadVisible,
+  deleteVisible,
+  deleteTarget,
+  deleteStats,
+  deleteCounting,
+  deleteSubmitting,
+  batchVisible,
+  batchNodes,
+  moveVisible,
+  moveTarget,
+  moveSubmitting,
+  permissionSaving,
+  openCreateDialog,
+  openBatchDialog,
+  openRenameDialog,
+  openMoveDialog,
+  openDeleteDialog,
+  handleNameSubmit,
+  handleDeleteConfirm,
+  handleSavePermission,
+  handleMoveSubmit,
+  handleBatchSubmit,
+} = dialogs
 
-async function loadCurrentDir(dirId: number): Promise<void> {
-  const seq = ++currentDirSeq
-  try {
-    const res = await getAdminNode(dirId)
-    if (seq !== currentDirSeq) return
-    currentDirPath.value = res.path
-    ancestors.value = res.ancestors
-    currentName.value = res.name
-  } catch {
-    if (seq !== currentDirSeq) return
-    // 拿不到就退化：面包屑只显示当前目录名
-    currentDirPath.value = ''
-    ancestors.value = []
-  }
-}
+/** 「移到公开目录」的一步动作 —— 见 `useDriveAdminDialogs` */
+const moveToPublic = dialogs.handleMoveToPublic
 
-/**
- * 加载节点详情 —— 权限面板的数据源
- *
- * ⚠️ **不写 ancestors** —— 面包屑的祖先链描述的是「当前列表在哪一层」，
- *    由 [`loadCurrentDir`] 负责。选中节点与当前目录可以是不同的节点，
- *    这里写会把面包屑串到别的分支上。
- */
-async function loadDetail(nodeId: number): Promise<void> {
-  detailLoading.value = true
-  try {
-    const res = await getAdminNode(nodeId)
-    detail.value = res
-  } catch {
-    detail.value = null
-  } finally {
-    detailLoading.value = false
-  }
-}
-
-/**
- * 变更后刷新 —— 列表 + 树 + 权限面板
- *
- * ⚠️ 改权限后子孙的生效值也变了，所以**列表整页重新拉取**
- *    （阶段二不分页，成本可接受）。
- */
-async function refreshAfterMutation(): Promise<void> {
-  await loadChildren(currentDirId.value)
-  // 刷新当前目录的树子节点 —— has_children 可能变了
-  const res = await getAdminTree(currentDirId.value)
-  adminStore.putNodes(res.items)
-  adminStore.markLoaded(currentDirId.value, res.items.map((i) => i.id))
-  // 刷新当前目录的路径与面包屑 —— 重命名/移动后路径会变
-  await loadCurrentDir(currentDirId.value)
-  // 权限面板重新拉 —— 目标节点自身的生效值也变了
-  if (selectedNodeId.value !== null) {
-    await loadDetail(selectedNodeId.value)
-  }
-}
+/* ---------------- 交互编排 ---------------- */
 
 /** 进入目录 */
 function enterDirectory(dirId: number): void {
@@ -232,15 +174,14 @@ function handleTreeClick(node: DriveTreeNode): void {
 }
 
 /** 选中节点 —— 权限面板的目标 */
-async function selectNode(nodeId: number): Promise<void> {
-  selectedNodeId.value = nodeId
-  await loadDetail(nodeId)
+async function handleSelect(nodeId: number): Promise<void> {
+  await selectNode(nodeId)
   if (isMobile.value) mobileTab.value = 'perm'
 }
 
 /** 列表行单击 —— 选中 */
 function handleRowClick(node: DriveNodeAdmin): void {
-  void selectNode(node.id)
+  void handleSelect(node.id)
 }
 
 /** 列表行双击 —— 目录进入 */
@@ -250,81 +191,34 @@ function handleEnter(node: DriveNodeAdmin): void {
 
 /** 面包屑跳级 */
 function handleNavigate(id: number): void {
-  void selectNode(id)
+  void handleSelect(id)
   enterDirectory(id)
 }
 
 /** 后台树接口 */
 const treeApi = (parentId: number) => getAdminTree(parentId)
 
-/* ---------------- 对话框开关 ---------------- */
-
-/** 新建 / 重命名对话框 */
-const nameVisible = ref(false)
-const nameMode = ref<'create' | 'rename'>('create')
-const nameTarget = ref<DriveNodeAdmin | null>(null)
-const nameSubmitting = ref(false)
-const nameFieldError = ref('')
-
-/** 上传对话框 */
-const uploadVisible = ref(false)
-
-/** 删除对话框 */
-const deleteVisible = ref(false)
-const deleteTarget = ref<DriveNodeAdmin | null>(null)
-const deleteStats = ref<DeleteStats | null>(null)
-const deleteCounting = ref(false)
-const deleteSubmitting = ref(false)
-
-/** 批量权限对话框 */
-const batchVisible = ref(false)
-
-/** 移动对话框（组合 5 的「移到公开目录」） */
-const moveVisible = ref(false)
-const moveTarget = ref<DriveNodeAdmin | null>(null)
-const moveSubmitting = ref(false)
-
-/** 权限面板抽屉（<1280px） */
-const panelDrawerVisible = ref(false)
-
-/* ---------------- 操作 ---------------- */
-
-/** 批量权限对话框要展示的节点 */
-const batchNodes = computed(() =>
-  selectedIds.value
-    .map((id) => items.value.find((i) => i.id === id))
-    .filter((n): n is DriveNodeAdmin => n !== undefined),
-)
-
-/** 打开新建文件夹对话框 */
-function openCreateDialog(): void {
-  nameMode.value = 'create'
-  nameTarget.value = null
-  nameFieldError.value = ''
-  nameVisible.value = true
-}
-
-/** 打开批量权限对话框 */
-function openBatchDialog(): void {
-  if (selectedIds.value.length === 0) return
-  batchVisible.value = true
+/** 跳到某个节点 —— 祖先链或阻断者 */
+function handleJumpTo(nodeId: number): void {
+  void handleSelect(nodeId)
+  if (!isWide.value) panelDrawerVisible.value = true
 }
 
 /** 行内操作 */
 async function handleAction(
   node: DriveNodeAdmin,
-  action: 'rename' | 'move' | 'download' | 'delete',
+  action: 'rename' | 'move' | 'move-to-public' | 'download' | 'delete',
 ): Promise<void> {
   if (action === 'rename') {
-    nameMode.value = 'rename'
-    nameTarget.value = node
-    nameFieldError.value = ''
-    nameVisible.value = true
+    openRenameDialog(node)
     return
   }
   if (action === 'move') {
-    moveTarget.value = node
-    moveVisible.value = true
+    openMoveDialog(node)
+    return
+  }
+  if (action === 'move-to-public') {
+    await moveToPublic(node)
     return
   }
   if (action === 'delete') {
@@ -332,121 +226,26 @@ async function handleAction(
   }
 }
 
-/** 提交名称 —— 新建或重命名 */
-async function handleNameSubmit(name: string): Promise<void> {
-  nameSubmitting.value = true
-  nameFieldError.value = ''
-  try {
-    if (nameMode.value === 'create') {
-      await mutations.createFolder(currentDirId.value, name)
-    } else if (nameTarget.value) {
-      await mutations.rename(nameTarget.value.id, name)
-    }
-    nameVisible.value = false
-  } catch (err) {
-    // 50002 重名 / 50007 名称非法 → 字段级错误，不关对话框，保留用户输入
-    nameFieldError.value = mutations.describeNameError(err)
-  } finally {
-    nameSubmitting.value = false
-  }
+/**
+ * 批量设权限 —— 成功后清空选中
+ *
+ * ⚠️ 勾选状态留在页面上会让管理员以为「这些还没改」 ——
+ *    权限已经改完了，勾选只是没清。
+ */
+async function handleBatchSubmitWithReset(permission: Permission): Promise<void> {
+  await handleBatchSubmit(permission)
+  selectedIds.value = []
 }
 
 /**
- * 打开删除对话框
+ * 「移到公开目录」—— 权限面板警告区的出路按钮
  *
- * ⚠️ **先确保子树已完整加载** —— 否则统计会偏小。
- *    加载期间显示「正在统计…」并禁用确认按钮。
+ * ⚠️ **一步到位，不开对话框**（UI 设计 §3.3.2 组合 5）：
+ *    根目录恒为公开（契约 §2.2），所以 `parent_id = 1` 就是「移到公开目录」。
+ *    与列表操作列的「移到公开目录」是**同一个动作**，两条入口。
  */
-async function openDeleteDialog(node: DriveNodeAdmin): Promise<void> {
-  deleteTarget.value = node
-  deleteStats.value = null
-  deleteVisible.value = true
-  deleteCounting.value = true
-  try {
-    deleteStats.value = await mutations.statsFor(node)
-  } finally {
-    deleteCounting.value = false
-  }
-}
-
-/** 确认删除 */
-async function handleDeleteConfirm(): Promise<void> {
-  const node = deleteTarget.value
-  if (!node) return
-  deleteSubmitting.value = true
-  try {
-    await mutations.remove(node.id, deleteStats.value?.fileCount ?? null, () => {
-      // 若删的是当前目录 → 回到父目录
-      if (currentDirId.value === node.id) {
-        currentDirId.value = node.parentId ?? ROOT_ID
-      }
-      // 若删的是选中的节点 → 清空选中
-      if (selectedNodeId.value === node.id) {
-        selectedNodeId.value = null
-        detail.value = null
-      }
-      deleteVisible.value = false
-    })
-  } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '删除失败，请稍后再试')
-  } finally {
-    deleteSubmitting.value = false
-  }
-}
-
-/** 保存权限 */
-async function handleSavePermission(permission: Permission): Promise<void> {
-  const target = detail.value
-  if (!target) return
-  permissionSaving.value = true
-  try {
-    await mutations.savePermission(target.id, permission)
-  } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '保存失败，请稍后再试')
-  } finally {
-    // ⚠️ 无论成败都要复位 —— 否则「保存权限」按钮永久 loading 且 disabled，
-    //    管理员第一次保存后**再也无法保存任何权限**。
-    permissionSaving.value = false
-  }
-}
-
-/** 跳到某个节点 —— 祖先链或阻断者 */
-function handleJumpTo(nodeId: number): void {
-  void selectNode(nodeId)
-  if (!isWide.value) panelDrawerVisible.value = true
-}
-
-/** 「移到公开目录」—— 打开移动对话框 */
-function handleMoveAway(node: DriveNodeDetail): void {
-  moveTarget.value = node
-  moveVisible.value = true
-}
-
-/** 提交移动 */
-async function handleMoveSubmit(parentId: number): Promise<void> {
-  const node = moveTarget.value
-  if (!node) return
-  moveSubmitting.value = true
-  try {
-    await mutations.move(node.id, parentId)
-    moveVisible.value = false
-  } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : '移动失败，请稍后再试')
-  } finally {
-    moveSubmitting.value = false
-  }
-}
-
-/** 批量设权限 */
-async function handleBatchSubmit(permission: Permission): Promise<void> {
-  if (selectedIds.value.length === 0) return
-  try {
-    await mutations.saveBatchPermission(selectedIds.value, permission)
-    batchVisible.value = false
-    selectedIds.value = []
-  } catch {
-    // 错误提示已在 composable 内处理
-  }
+async function handleMoveToPublic(node: DriveNodeAdmin): Promise<void> {
+  await moveToPublic(node)
 }
 
 /** 上传完成 */
@@ -491,7 +290,13 @@ watch(currentDirId, (id) => {
 </script>
 <template>
   <div class="drive-admin-view">
-    <!-- 移动端底部 Tab -->
+    <!--
+      移动端底部 Tab（UI 设计 §6.2：吸底 Tab，高 48px）
+
+      ⚠️ **DOM 顺序不变** —— Tab 在内容之上，视觉位置靠 CSS 的 flex `order` 挪到末尾，
+         再用 `position: sticky; bottom: 0` 吸底（见 driveAdminView.css）。
+         改 DOM 顺序会让读屏顺序与视觉顺序不一致。
+    -->
     <div v-if="isMobile" class="drive-admin-view__tabs">
       <button
         type="button"
@@ -594,7 +399,7 @@ watch(currentDirId, (id) => {
           :saving="permissionSaving"
           @save="handleSavePermission"
           @jump-to="handleJumpTo"
-          @move-away="handleMoveAway"
+          @move-to-public="handleMoveToPublic"
         />
       </aside>
 
@@ -611,7 +416,7 @@ watch(currentDirId, (id) => {
           :saving="permissionSaving"
           @save="handleSavePermission"
           @jump-to="handleJumpTo"
-          @move-away="handleMoveAway"
+          @move-to-public="handleMoveToPublic"
         />
       </el-drawer>
     </div>
@@ -649,10 +454,10 @@ watch(currentDirId, (id) => {
     <DrivePermissionBatchDialog
       v-model="batchVisible"
       :nodes="batchNodes"
-      @submit="handleBatchSubmit"
+      @submit="handleBatchSubmitWithReset"
     />
 
-    <!-- 移动到公开目录 -->
+    <!-- 通用移动 —— 管理员自己挑目标目录 -->
     <DriveMoveDialog
       v-model="moveVisible"
       :node="moveTarget"

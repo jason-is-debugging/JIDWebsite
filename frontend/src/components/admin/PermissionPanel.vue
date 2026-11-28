@@ -10,6 +10,7 @@ import {
 } from '@/utils/driveTree'
 import type { Permission } from '@/types/enums'
 import type { DriveNodeDetail } from '@/types/drive'
+import { DRIVE_ROOT_ID as ROOT_ID } from '@/utils/driveConstants'
 
 /**
  * 后台权限面板 —— 三段：自身标记 / 实际生效 / 继承来源
@@ -47,8 +48,16 @@ const emit = defineEmits<{
   save: [permission: Permission]
   /** 跳到某个祖先 / 阻断者节点 */
   'jump-to': [nodeId: number]
-  /** 「移到公开目录」—— 由页面层打开移动对话框 */
-  'move-away': [node: DriveNodeDetail]
+  /**
+   * 「移到公开目录」—— **一步到位的动作，不开对话框**
+   *
+   * ⚠️ **与「移动」是两个不同的动作**：
+   *    - 本事件 = 移到根目录（契约 §2.2 根目录恒为公开），一步到位
+   *    - 列表操作列的「移动」= 通用移动，管理员自己挑目标目录
+   *    以前两者共用同一个「移动节点」对话框，且目标下拉里只有根目录一项 ——
+   *    「移到公开目录」是唯一能用的语义，「移动」形同虚设。
+   */
+  'move-to-public': [node: DriveNodeDetail]
 }>()
 /** 三选一的当前编辑值 —— 与 `detail.permission` 不同即视为有改动 */
 const draft = ref<Permission>('inherit')
@@ -63,7 +72,6 @@ const draft = ref<Permission>('inherit')
  *
  *    UI 设计 §3.3.3 与前端模块设计 §七 h 都要求「前端直接禁用」。
  */
-const ROOT_ID = 1
 
 /** 当前选中的节点是不是受保护的根目录 */
 const isRoot = computed(() => props.detail?.id === ROOT_ID)
@@ -248,7 +256,7 @@ function handleSave(): void {
           <el-button size="small" @click="blockedNodeId !== null && emit('jump-to', blockedNodeId)">
             去看阻断目录
           </el-button>
-          <el-button size="small" type="primary" @click="emit('move-away', detail)">
+          <el-button size="small" type="primary" @click="emit('move-to-public', detail)">
             移到公开目录
           </el-button>
         </div>

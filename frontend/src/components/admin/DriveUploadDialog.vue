@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { uploadDriveFile } from '@/api/driveAdmin'
-import { ApiCode, ApiError } from '@/types/common'
+import { useDialogWidth } from '@/composables/useDialogWidth'
+import {
+  describeUploadError,
+  DRIVE_MAX_UPLOAD_SIZE_MB,
+} from '@/utils/driveConstants'
 import { formatBytes } from '@/utils/driveTree'
 import type { DriveNodeAdmin } from '@/types/drive'
 
@@ -46,8 +50,8 @@ const total = ref(0)
 /** 失败文案 */
 const errorMessage = ref('')
 
-/** 契约 §1.5：单文件最大 100 MB */
-const MAX_SIZE_MB = 100
+/** 弹窗宽度 —— 移动端全屏（UI §6.2） */
+const dialogWidth = useDialogWidth('560px')
 
 /** 进度百分比。total 未知时为 -1 —— 显示不确定态而不是 0% 一直不动 */
 const percent = computed(() => {
@@ -80,8 +84,8 @@ function reset(): void {
 /** 选择文件 —— 拖拽与点击选择共用 */
 function onFileChange(uploadFile: File): void {
   errorMessage.value = ''
-  if (uploadFile.size > MAX_SIZE_MB * 1024 * 1024) {
-    errorMessage.value = `文件不能超过 ${MAX_SIZE_MB} MB`
+  if (uploadFile.size > DRIVE_MAX_UPLOAD_SIZE_MB * 1024 * 1024) {
+    errorMessage.value = `文件不能超过 ${DRIVE_MAX_UPLOAD_SIZE_MB} MB`
     file.value = null
     return
   }
@@ -116,29 +120,9 @@ async function startUpload(target: File): Promise<void> {
     emit('done', node)
     emit('update:modelValue', false)
   } catch (err) {
-    errorMessage.value = describeError(err)
+    errorMessage.value = describeUploadError(err)
   } finally {
     uploading.value = false
-  }
-}
-
-/** 错误码 → 用户可读文案 */
-function describeError(err: unknown): string {
-  if (!(err instanceof ApiError)) return '上传失败，网络中断，本次上传未完成，可以重试。'
-
-  switch (err.code) {
-    case ApiCode.NAME_CONFLICT:
-      return '同级目录下已存在同名文件。换个名字，或先删除已有文件。'
-    case ApiCode.INVALID_FILE_NAME:
-      return '文件名不合法。文件名不能包含路径分隔符或 < > : " | ? * 等字符。'
-    case ApiCode.PAYLOAD_TOO_LARGE:
-      return `文件大小不能超过 ${MAX_SIZE_MB} MB。`
-    case ApiCode.PARAM_MISSING:
-      return '请先选择要上传的文件。'
-    case ApiCode.INTERNAL_ERROR:
-      return '服务器内部错误，请稍后再试。本次上传未留下半截文件，可以重试。'
-    default:
-      return `${err.message}。本次上传未留下半截文件，可以重试。`
   }
 }
 </script>
@@ -147,7 +131,7 @@ function describeError(err: unknown): string {
   <el-dialog
     :model-value="modelValue"
     title="上传文件"
-    width="560px"
+    :width="dialogWidth"
     append-to-body
     @update:model-value="emit('update:modelValue', $event)"
   >
@@ -164,7 +148,7 @@ function describeError(err: unknown): string {
       >
         <el-icon class="drive-upload__drop-icon"><UploadFilled /></el-icon>
         <p class="drive-upload__drop-text">拖拽文件到此处，或点击选择</p>
-        <p class="drive-upload__drop-hint">单个文件，最大 {{ MAX_SIZE_MB }} MB</p>
+        <p class="drive-upload__drop-hint">单个文件，最大 {{ DRIVE_MAX_UPLOAD_SIZE_MB }} MB</p>
       </el-upload>
     </div>
 

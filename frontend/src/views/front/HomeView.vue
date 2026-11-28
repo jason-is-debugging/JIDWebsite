@@ -7,6 +7,7 @@ import { getPublicChildren } from '@/api/drive'
 import { useSiteConfigStore } from '@/stores/siteConfig'
 import { useSetupStore } from '@/stores/setup'
 import type { PublicDriveNode } from '@/types/drive'
+import { DRIVE_ROOT_ID as ROOT_ID } from '@/utils/driveConstants'
 
 /**
  * 首页：Hero Bar + 两个聚合区块
@@ -34,7 +35,6 @@ const showDrive = computed(() => siteConfigStore.config?.home.showDrive ?? true)
 const showSetupHint = computed(() => setupStore.showSetupEntry)
 
 /** 根节点 ID —— 契约 §2.2 固定为 1 */
-const ROOT_ID = 1
 
 /** 首页网盘预览数据 */
 const driveItems = ref<PublicDriveNode[]>([])

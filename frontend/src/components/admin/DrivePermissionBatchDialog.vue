@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import PermissionTag from '@/components/common/PermissionTag.vue'
+import { useDialogWidth } from '@/composables/useDialogWidth'
 import { displayEffective, PERMISSION_OPTION_HINTS } from '@/utils/driveTree'
 import type { Permission } from '@/types/enums'
 import type { DriveNodeAdmin } from '@/types/drive'
@@ -60,13 +61,16 @@ const OWN_VARIANT = {
 function effectiveVariant(node: DriveNodeAdmin): 'public' | 'private' {
   return displayEffective(node)
 }
+
+/** 弹窗宽度 —— 移动端全屏（UI §6.2） */
+const dialogWidth = useDialogWidth('560px')
 </script>
 
 <template>
   <el-dialog
     :model-value="modelValue"
     title="批量设置权限"
-    width="560px"
+    :width="dialogWidth"
     append-to-body
     @update:model-value="emit('update:modelValue', $event)"
   >
