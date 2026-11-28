@@ -1,19 +1,7 @@
 //! 站点配置内容字段的校验测试（长度、格式、URL）。
 
 use super::*;
-use crate::models::{HomeSettings, SocialLink, SocialLinkKind};
-
-fn link(name: &str, kind: SocialLinkKind, url: &str) -> SocialLink {
-    SocialLink {
-        id: None,
-        name: name.to_string(),
-        kind,
-        url: url.to_string(),
-        icon: None,
-        enabled: true,
-        sort_order: 0,
-    }
-}
+use crate::models::HomeSettings;
 
 #[test]
 fn rejects_empty_site_name() {

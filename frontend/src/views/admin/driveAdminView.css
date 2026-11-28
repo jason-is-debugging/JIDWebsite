@@ -1,0 +1,143 @@
+
+.drive-admin-view {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--layout-admin-header-height) - var(--space-5) * 2);
+  min-height: 480px;
+}
+
+.drive-admin-view__tabs {
+  display: flex;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  height: 44px;
+  padding: var(--space-2) var(--space-4);
+  background-color: var(--color-bg-surface);
+  border-bottom: 1px solid var(--color-border-lighter);
+}
+
+.drive-admin-view__tab {
+  flex: 1;
+  height: 32px;
+  border: none;
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-subtle);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-regular);
+  cursor: pointer;
+}
+
+.drive-admin-view__tab--on {
+  background-color: var(--color-primary);
+  color: var(--color-text-inverse);
+  font-weight: 500;
+}
+
+.drive-admin-view__body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  gap: var(--space-4);
+}
+
+.drive-admin-view__tree {
+  width: 260px;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border-lighter);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-surface);
+  overflow: hidden;
+}
+
+.drive-admin-view__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border-lighter);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-surface);
+  overflow: hidden;
+}
+
+.drive-admin-view__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border-lighter);
+}
+
+.drive-admin-view__selected {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.drive-admin-view__content {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4);
+}
+
+.drive-admin-view__panel {
+  width: 320px;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border-lighter);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-surface);
+  overflow: hidden;
+}
+
+.drive-admin-view__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.drive-admin-view__skeleton-row {
+  display: block;
+  height: 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+  animation: drive-admin-view-shimmer 1.2s linear infinite;
+}
+
+@keyframes drive-admin-view-shimmer {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.drive-admin-view__error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+}
+
+.drive-admin-view__error-text {
+  font-size: var(--font-size-body);
+  color: var(--color-danger);
+}
+
+@media (max-width: 767px) {
+  .drive-admin-view__body {
+    flex-direction: column;
+  }
+
+  .drive-admin-view__tree,
+  .drive-admin-view__main {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+}
+

@@ -130,18 +130,16 @@ export const adminRoutes: RouteRecordRaw[] = [
       {
         path: 'drive',
         name: 'admin-drive',
-        component: () => import('@/views/front/PlaceholderView.vue'),
+        component: () => import('@/views/admin/DriveAdminView.vue'),
         meta: {
           title: '网盘管理',
           requiresAuth: true,
           requiresAdmin: true,
-          stage: '阶段二',
           adminMenu: {
             title: '网盘管理',
             icon: 'Folder',
             group: '网盘',
             order: 50,
-            disabled: true,
           },
         },
       },

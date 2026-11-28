@@ -74,11 +74,23 @@ export function computePermissionState(node: DriveNodeAdmin): PermissionDisplayS
 /**
  * 实际生效的展示值
  *
- * ⚠️ 被阻断时**一律按 private 显示** —— 即使后端给了 public。
- *    契约里 effective_permission 已经是 private，但防御性地再兜一层。
+ * ⚠️ **不确定时取更严格的一侧**（UI 决策 D18）：
+ *   - 被祖先阻断 → 一律按 private 显示
+ *   - 自身 private 但实际 public（组合 6，理论不可达）→ 也按 private 显示
+ *   把实际公开显示成私有只是多点一下放开，把实际私有显示成公开是信息泄露。
  */
 export function displayEffective(node: DriveNodeAdmin): EffectivePermission {
-  return node.effectivePermission === 'public' ? 'public' : 'private'
+  const state = computePermissionState(node)
+  switch (state.type) {
+    case 'self-public':
+    case 'inherit-public':
+      return 'public'
+    case 'self-private':
+    case 'inherit-blocked':
+    case 'public-blocked':
+    case 'defensive-private':
+      return 'private'
+  }
 }
 
 /**

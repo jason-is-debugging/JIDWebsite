@@ -31,8 +31,8 @@ export const frontRoutes: RouteRecordRaw[] = [
       {
         path: 'drive',
         name: 'front-drive',
-        component: () => import('@/views/front/PlaceholderView.vue'),
-        meta: { title: '网盘', stage: '阶段二' },
+        component: () => import('@/views/front/DriveView.vue'),
+        meta: { title: '网盘' },
       },
     ],
   },

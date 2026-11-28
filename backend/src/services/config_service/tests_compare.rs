@@ -1,7 +1,7 @@
 //! 草稿与已发布版本差异比较的测试。
 
 use super::*;
-use crate::models::{HomeSettings, SocialLink, SocialLinkKind};
+use crate::models::{SocialLink, SocialLinkKind};
 
 fn link(name: &str, kind: SocialLinkKind, url: &str) -> SocialLink {
     SocialLink {

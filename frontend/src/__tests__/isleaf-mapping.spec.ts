@@ -17,7 +17,7 @@ import Node from 'element-plus/es/components/tree/src/model/node.mjs'
  * 防止后来者"优化"回直接映射。
  */
 function makeNode(isLeafProp: unknown): { isLeaf?: boolean } {
-  const node = new Node({})
+  const node = new Node({ data: {}, store: {} as never })
   const store = {
     lazy: true,
     props: { isLeaf: isLeafProp },
@@ -44,7 +44,7 @@ describe('Element Plus 树的 isLeaf 映射方向', () => {
   })
 
   it('无子节点的节点在取反映射下是叶子', () => {
-    const node = new Node({})
+    const node = new Node({ data: {}, store: {} as never })
     const store = {
       lazy: true,
       props: { isLeaf: (d: { hasChildren?: boolean }) => d.hasChildren !== true },

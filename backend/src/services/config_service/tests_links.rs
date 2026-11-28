@@ -1,7 +1,7 @@
 //! 社交链接的字段校验与前台过滤测试。
 
 use super::*;
-use crate::models::{HomeSettings, SocialLink, SocialLinkKind};
+use crate::models::{SocialLink, SocialLinkKind};
 
 fn link(name: &str, kind: SocialLinkKind, url: &str) -> SocialLink {
     SocialLink {
@@ -111,20 +111,14 @@ fn social_link_accepts_site_relative_path() {
 #[test]
 fn social_link_rejects_relative_path_with_traversal_or_protocol_relative() {
     // 站内路径同样要挡住目录穿越与协议相对 URL
-    assert!(
-        validate_social_link(&link("Bad", SocialLinkKind::Custom, "/../etc/passwd")).is_err()
-    );
-    assert!(
-        validate_social_link(&link("Bad", SocialLinkKind::Custom, "//evil.com/x")).is_err()
-    );
+    assert!(validate_social_link(&link("Bad", SocialLinkKind::Custom, "/../etc/passwd")).is_err());
+    assert!(validate_social_link(&link("Bad", SocialLinkKind::Custom, "//evil.com/x")).is_err());
 }
 
 #[test]
 fn email_kind_still_accepts_mailto_and_bare_email() {
     // 邮件地址不是 URL 形态，但不会被浏览器当成可执行协议 —— 保持可用
-    assert!(
-        validate_social_link(&link("邮箱", SocialLinkKind::Email, "mailto:a@b.com")).is_ok()
-    );
+    assert!(validate_social_link(&link("邮箱", SocialLinkKind::Email, "mailto:a@b.com")).is_ok());
     assert!(validate_social_link(&link("邮箱", SocialLinkKind::Email, "a@b.com")).is_ok());
 }
 

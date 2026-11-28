@@ -1,7 +1,7 @@
 //! 社交链接 id 的分配与维护规则测试（契约 §2.3）。
 
 use super::*;
-use crate::models::{HomeSettings, SocialLink, SocialLinkKind};
+use crate::models::{SocialLink, SocialLinkKind};
 
 fn link(name: &str, kind: SocialLinkKind, url: &str) -> SocialLink {
     SocialLink {

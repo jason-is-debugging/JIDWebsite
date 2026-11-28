@@ -67,7 +67,9 @@ export async function uploadDriveFile(
   return http.post<never, DriveNodeAdmin>(`/admin/drive/nodes/${id}/upload`, form, {
     onUploadProgress: (event) => {
       if (!onProgress) return
-      onProgress(event.loaded, event.total)
+      // ⚠️ 浏览器没给 Content-Length 时 total 是 undefined —— 传 0 表示"总量未知"，
+      //    前端据此显示不确定态进度条（而不是永远 0%）
+      onProgress(event.loaded, event.total ?? 0)
     },
   })
 }

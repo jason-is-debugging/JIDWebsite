@@ -108,6 +108,21 @@ async function loadAncestors(dirId: number): Promise<void> {
   }
 }
 
+/**
+ * 查树接口在当前目录下看到的子节点数 —— 用于区分「真空」与「剪枝后为空」
+ *
+ * ⚠️ 查不到（404 / 网络错误）时置 null，按真空目录处理 ——
+ *    宁可少说一句也不要给访客泄露「这里曾经有私有文件」。
+ */
+async function loadTreeChildCount(dirId: number): Promise<void> {
+  try {
+    const res = await getPublicTree(dirId)
+    treeChildCount.value = res.items.length
+  } catch {
+    treeChildCount.value = null
+  }
+}
+
 /** 进入目录 */
 function enterDirectory(dirId: number): void {
   void router.replace({ name: 'front-drive', query: { dir: String(dirId) } })
@@ -148,20 +163,52 @@ function goUp(): void {
   }
 }
 
-/** 空态类型 —— UI 设计 §3.5 方案 A：用树与列表的条目数对比 */
+/**
+ * 空态类型 —— UI 设计 §3.5 方案 A：用树与列表的条目数对比
+ *
+ * ⚠️ **两种空态必须分开**（UI §3.4）：
+ *   - `root`   → 根目录空 → 「网盘还没有公开文件」
+ *   - `dir`    → 真空目录（本来就没子节点）→ 「此目录为空」
+ *   - `pruned` → 剪枝后为空（子节点全私有）→ 「此目录下没有可公开的内容」
+ *
+ * ⚠️ 判据是**同一目录**上两个接口的条目数对比（后端实现说明 §P4）：
+ *   `GET /drive/tree?parent_id=X` 的 items 长度 vs
+ *   `GET /drive/nodes/X/children` 的 items 长度。
+ *   两者不等 → 子节点被剪掉了。
+ *
+ * ⚠️ 根目录恒为 public，**不会**被剪枝 → 根目录只有 `root` / `dir` 两种。
+ */
 const emptyKind = computed<'root' | 'dir' | 'pruned'>(() => {
+  if (items.value.length > 0) return 'dir'
   if (currentDirId.value === ROOT_ID) return 'root'
+  // 列表为空 —— 看树接口在这个目录下看到了几个子节点
+  const treeCount = treeChildCount.value
+  if (treeCount !== null && treeCount > 0) return 'pruned'
   return 'dir'
 })
 
+/**
+ * 树接口在当前目录下看到的子节点数
+ *
+ * null = 还没查到 / 查不到 → 无法判定，按真空目录处理。
+ */
+const treeChildCount = ref<number | null>(null)
+
 onMounted(async () => {
-  await Promise.all([loadChildren(currentDirId.value), loadAncestors(currentDirId.value)])
+  await Promise.all([
+    loadChildren(currentDirId.value),
+    loadAncestors(currentDirId.value),
+    loadTreeChildCount(currentDirId.value),
+  ])
 })
 
 // URL 变化 → 重新加载（深链、面包屑跳级、浏览器前进后退都走这里）
 watch(currentDirId, (id) => {
+  // 换目录先把计数清掉 —— 否则会拿上一个目录的计数判空态
+  treeChildCount.value = null
   void loadChildren(id)
   void loadAncestors(id)
+  void loadTreeChildCount(id)
 })
 
 /** 访客树接口 —— 直接传给树组件 */

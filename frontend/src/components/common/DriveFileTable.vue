@@ -40,9 +40,11 @@ const emptyText = computed(() => {
     return { title: '这里还没有公开文件', desc: '站点还没有上传任何可公开的内容。' }
   }
   if (props.emptyKind === 'pruned') {
-    return { title: '这个目录没有公开内容', desc: '里面的文件没有对外开放。' }
+    // ⚠️ 剪枝后为空 —— 子节点存在但全私有，措辞要说「没有可公开的内容」
+    //    而不是「目录是空的」（后者暗示目录本身是空的，与事实不符）
+    return { title: '此目录下没有可公开的内容', desc: '里面的内容没有对外开放。' }
   }
-  return { title: '这个目录是空的', desc: '里面暂时没有可下载的文件。' }
+  return { title: '此目录为空', desc: '里面暂时没有可下载的文件。' }
 })
 
 /**

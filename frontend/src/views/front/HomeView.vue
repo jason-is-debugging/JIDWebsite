@@ -1,13 +1,20 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import HeroBar from '@/components/layout/HeroBar.vue'
 import StateBlock from '@/components/common/StateBlock.vue'
+import HomeDriveBlock from '@/components/front/HomeDriveBlock.vue'
+import { getPublicChildren } from '@/api/drive'
 import { useSiteConfigStore } from '@/stores/siteConfig'
 import { useSetupStore } from '@/stores/setup'
+import type { PublicDriveNode } from '@/types/drive'
 
 /**
- * 首页：Hero Bar + 两个聚合区块占位
- * 聚合区块的数据在阶段四接入，本阶段是纯占位，不发请求
+ * 首页：Hero Bar + 两个聚合区块
+ *
+ * 网盘区块接**真实接口**（访客公开接口，零额外鉴权成本）——
+ * 阶段二已经把访客接口做完了，首页复用不增加任何接口开销。
+ *
+ * ⚠️ **网盘区块加载失败必须静默** —— 它挂了不该影响首页其余部分。
  */
 
 const siteConfigStore = useSiteConfigStore()
@@ -25,6 +32,31 @@ const showDrive = computed(() => siteConfigStore.config?.home.showDrive ?? true)
 
 /** 未初始化提示条 */
 const showSetupHint = computed(() => setupStore.showSetupEntry)
+
+/** 根节点 ID —— 契约 §2.2 固定为 1 */
+const ROOT_ID = 1
+
+/** 首页网盘预览数据 */
+const driveItems = ref<PublicDriveNode[]>([])
+const driveLoading = ref(false)
+
+/** 加载网盘预览 —— 失败静默 */
+async function loadDrivePreview(): Promise<void> {
+  driveLoading.value = true
+  try {
+    const res = await getPublicChildren(ROOT_ID)
+    driveItems.value = res.items
+  } catch {
+    // 静默失败：首页的网盘区块不可用不该影响首页
+    driveItems.value = []
+  } finally {
+    driveLoading.value = false
+  }
+}
+
+onMounted(() => {
+  void loadDrivePreview()
+})
 </script>
 
 <template>
@@ -56,17 +88,13 @@ const showSetupHint = computed(() => setupStore.showSetupEntry)
           </div>
         </section>
 
-        <!-- 网盘聚合区块占位 -->
+        <!-- 网盘聚合区块 —— 接真实接口 -->
         <section v-if="showDrive" class="home-view__section">
           <header class="home-view__section-head">
             <h2 class="home-view__section-title">最新文件</h2>
             <RouterLink to="/drive" class="home-view__section-more">查看全部 →</RouterLink>
           </header>
-          <div class="home-view__placeholder">
-            <el-icon class="home-view__placeholder-icon"><Folder /></el-icon>
-            <p class="home-view__placeholder-text">网盘功能将在阶段二上线</p>
-            <el-tag type="info" effect="light" round size="small">即将上线</el-tag>
-          </div>
+          <HomeDriveBlock :items="driveItems" :loading="driveLoading" />
         </section>
       </template>
     </div>
