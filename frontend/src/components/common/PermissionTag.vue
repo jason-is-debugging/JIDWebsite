@@ -85,6 +85,9 @@ const LABELS = {
 /* 公开 —— 绿 */
 .perm-tag--public {
   background-color: var(--color-success-light-9);
+  /* ⚠️ 文字色用 UI 设计指定的值，**不用** --color-success ——
+     设计稿 §十.2 明确给了 `#529b2e` 并验证过对比度 ≥ 4.5:1
+     （浅底上的文字色要比主色深一档）。 */
   color: #529b2e;
 }
 

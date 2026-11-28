@@ -13,7 +13,17 @@
  * 不用 `unplugin-vue-components` 插件：显式注册更直白，也不多一个依赖。
  *
  * **新增组件时要同步改这里** —— 漏了会在运行时报
- * "Failed to resolve component"，模板里表现为元素不渲染。
+ * "Failed to resolve component"。
+ *
+ * ⚠️ **漏注册不只是「元素不渲染」**（这是踩过的真实坑）：
+ * 未注册的组件会退化成原生自定义元素，**它的具名插槽也会一起失效**。
+ * 例如 `<el-tree>` 未注册时，`<template #default="{ data }">` 不再是插槽，
+ * 而变成对原生元素的属性解构 → 渲染期抛
+ * `TypeError: Cannot destructure property 'data' of 'undefined'`。
+ * 异常沿组件树向上冒泡，Vue 拆掉整棵组件树 → **整个 `#app` 被清空**，
+ * 表现为「首帧画出来、随后整页变空白」，且控制台不一定有 unhandled error。
+ *
+ * 排查口诀：**页面渲染成一帧后整块消失，先查 Element Plus 组件是否漏注册。**
  *
  * 样式用 `element-plus/theme-chalk/el-xxx.css` 按组件引入，
  * 主题变量覆盖（`styles/element-theme.css`）仍然生效 ——
@@ -23,6 +33,8 @@
 import {
   ElAlert,
   ElButton,
+  ElCheckbox,
+  ElDialog,
   ElDivider,
   ElDrawer,
   ElEmpty,
@@ -32,6 +44,7 @@ import {
   ElInput,
   ElInputNumber,
   ElOption,
+  ElProgress,
   ElRadioButton,
   ElRadioGroup,
   ElResult,
@@ -39,6 +52,7 @@ import {
   ElSwitch,
   ElTag,
   ElTooltip,
+  ElTree,
   ElUpload,
 } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
@@ -48,6 +62,8 @@ import type { App } from 'vue'
 // 这里不用额外注册 —— 它们不是组件。
 import 'element-plus/theme-chalk/el-alert.css'
 import 'element-plus/theme-chalk/el-button.css'
+import 'element-plus/theme-chalk/el-checkbox.css'
+import 'element-plus/theme-chalk/el-dialog.css'
 import 'element-plus/theme-chalk/el-divider.css'
 import 'element-plus/theme-chalk/el-drawer.css'
 import 'element-plus/theme-chalk/el-empty.css'
@@ -57,6 +73,7 @@ import 'element-plus/theme-chalk/el-icon.css'
 import 'element-plus/theme-chalk/el-input.css'
 import 'element-plus/theme-chalk/el-input-number.css'
 import 'element-plus/theme-chalk/el-option.css'
+import 'element-plus/theme-chalk/el-progress.css'
 import 'element-plus/theme-chalk/el-radio-button.css'
 import 'element-plus/theme-chalk/el-radio-group.css'
 import 'element-plus/theme-chalk/el-result.css'
@@ -64,12 +81,15 @@ import 'element-plus/theme-chalk/el-select.css'
 import 'element-plus/theme-chalk/el-switch.css'
 import 'element-plus/theme-chalk/el-tag.css'
 import 'element-plus/theme-chalk/el-tooltip.css'
+import 'element-plus/theme-chalk/el-tree.css'
 import 'element-plus/theme-chalk/el-upload.css'
 
 /** 用到的组件 */
 const COMPONENTS = [
   ElAlert,
   ElButton,
+  ElCheckbox,
+  ElDialog,
   ElDivider,
   ElDrawer,
   ElEmpty,
@@ -79,6 +99,7 @@ const COMPONENTS = [
   ElInput,
   ElInputNumber,
   ElOption,
+  ElProgress,
   ElRadioButton,
   ElRadioGroup,
   ElResult,
@@ -86,6 +107,7 @@ const COMPONENTS = [
   ElSwitch,
   ElTag,
   ElTooltip,
+  ElTree,
   ElUpload,
 ]
 

@@ -86,6 +86,23 @@ const treeProps = {
 }
 
 /**
+ * 懒加载树的初始数据 —— **必须是稳定的同一个引用**
+ *
+ * ⚠️ **踩过的坑**：写成 `:data="[]"`（模板里的字面量）时，
+ *    每次组件重渲染都会产生一个**新的空数组** → el-tree 内部的
+ *    `watch(() => props.data)` 触发 → `store.setData([])` →
+ *    `root.setData([])` 里有一句 `this.childNodes = []`，
+ *    **把刚加载出来的懒加载子节点全部清掉**。
+ *
+ *    表现：接口明明返回了子目录，树却永远显示「No Data」。
+ *
+ * ⚠️ 触发重渲染的元凶就是本组件自己 —— `nodeMap` / `failedIds` /
+ *    `loadedChildCounts` 都是 ref，每次加载都换新引用。
+ *    所以这里必须用**模块级常量**，不能用组件内的 ref（ref 也会换引用）。
+ */
+const EMPTY_TREE_DATA: Record<string, unknown>[] = []
+
+/**
  * 契约节点 → el-tree 懒加载模式的数据项
  *
  * ⚠️ **空数组必须真的传 []**，不能传 undefined ——
@@ -197,7 +214,7 @@ const rootFailed = computed(() => failedIds.value.has(ROOT_ID))
         lazy
         :load="handleLoad"
         :props="treeProps"
-        :data="[]"
+        :data="EMPTY_TREE_DATA"
         :expand-on-click-node="false"
         :highlight-current="false"
         @node-click="handleNodeClick"
