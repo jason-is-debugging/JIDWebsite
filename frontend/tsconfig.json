@@ -29,4 +29,8 @@
     "types": ["vite/client"]
   },
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "vite.config.ts"],
+  // ⚠️ 一次性排查脚本不参与类型检查 ——
+  //    它们是有约束力的正式测试，写法随意、类型也不严谨。
+  //    vitest 那边同样 exclude 掉，保证「类型检查 / 单测」两边看到的是同一批正式代码。
+  "exclude": ["src/**/*-temp.spec.ts"],
 }

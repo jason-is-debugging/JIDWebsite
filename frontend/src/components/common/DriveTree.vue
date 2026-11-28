@@ -56,13 +56,24 @@ const nodeMap = ref<Map<number, DriveTreeNode>>(new Map())
 const failedIds = ref<Set<number>>(new Set())
 
 /**
- * 已加载目录 → 其子节点数量
+ * 已加载目录 → 其**真实**的 `has_children`（不考虑权限）
  *
- * ⚠️ **判断「剪枝后为空」必须看"加载过的子节点数"，不能看"有没有加载过"**。
- *    `nodeMap` 装的是**所有见过的节点**（含文件），不是"加载过子节点的目录"。
- *    真正的判据是：该目录**已经展开过**，且**加载到的子节点数为 0**。
+ * ⚠️ 判据是「**已经加载过**」——
+ *    没加载过的目录此刻正在转圈，谈不上空不空。
+ *
+ * ⚠️ 存的是**真实口径**（`res.node.hasChildren`），不是子节点数。
+ *    「子节点全私有」与「真的空」在**可见口径**下都是 0，
+ *    只有真实口径能把两者分开。
  */
-const loadedChildCounts = ref<Map<number, number>>(new Map())
+const loadedRealHasChildren = ref<Map<number, boolean>>(new Map())
+
+/**
+ * 已加载目录 → 访客**可见**的子节点数
+ *
+ * ⚠️ 与 [`loadedRealHasChildren`] 配对使用：
+ *    真实有子节点 + 可见 0 个 → 剪枝空。
+ */
+const visibleChildCounts = ref<Map<number, number>>(new Map())
 
 /**
  * el-tree 的 isLeaf 语义是「**是**叶子节点」，
@@ -78,12 +89,51 @@ function isLeafByHasChildren(data: { hasChildren?: boolean }): boolean {
   return data.hasChildren !== true
 }
 
-/** el-tree 的 props 映射 */
-const treeProps = {
+/**
+ * 访客侧：没有可见子节点的**目录**仍然可展开
+ *
+ * ## 为什么
+ *
+ * 访客树接口的 `items[].has_children` 是**可见口径** —— 子节点全私有的目录
+ * 拿到的是 `false`，于是 el-tree 把它当叶子，**不画展开箭头**。
+ *
+ * ⚠️ **后果是「剪枝空」这件事访客永远看不到** ——
+ *    那个目录看起来跟"真的空目录"一模一样，没有任何提示。
+ *
+ * 而 UI 设计 §3.4 要求：展开后返回空数组时，
+ * 在该节点下方显示灰色小字「此目录下没有可公开的内容」。
+ *
+ * **两种空态在访客视角下必须能区分开** ——
+ * 「这个目录是空的」与「这个目录里有东西，但没对外开放」是两回事。
+ *
+ * ## 代价
+ *
+ * 真的空目录也会多一次请求（展开后 `node.has_children = false` → 不显示提示，
+ * 展开箭头随即消失）。个人站的树规模小，这个代价可以接受。
+ *
+ * ⚠️ **文件节点永远不可展开** —— 文件没有"目录下的内容"，
+ *    在文件下面挂「此目录下没有可公开的内容」语义完全不通（决策 D21）。
+ */
+function isLeafForVisitor(data: { kind?: string; hasChildren?: boolean }): boolean {
+  if (data.kind === 'dir') return false
+  return data.hasChildren !== true
+}
+
+/**
+ * el-tree 的 props 映射
+ *
+ * ⚠️ **访客与后台的叶子判定不同** ——
+ *    访客树的 `items[].hasChildren` 是**可见口径**（剪枝后），
+ *    「子节点全私有」的目录拿到 `false`；若照搬后台口径，
+ *    那个目录会被当成叶子，访客永远看不到「没有可公开的内容」的提示。
+ *
+ *    后台树不剪枝，两个口径一致 → 用同一个判定即可。
+ */
+const treeProps = computed(() => ({
   label: 'label',
   children: 'children',
-  isLeaf: isLeafByHasChildren,
-}
+  isLeaf: props.mode === 'visitor' ? isLeafForVisitor : isLeafByHasChildren,
+}))
 
 /**
  * 懒加载树的初始数据 —— **必须是稳定的同一个引用**
@@ -97,7 +147,7 @@ const treeProps = {
  *    表现：接口明明返回了子目录，树却永远显示「No Data」。
  *
  * ⚠️ 触发重渲染的元凶就是本组件自己 —— `nodeMap` / `failedIds` /
- *    `loadedChildCounts` 都是 ref，每次加载都换新引用。
+ *    `loadedRealHasChildren` / `visibleChildCounts` 都是 ref，每次加载都换新引用。
  *    所以这里必须用**模块级常量**，不能用组件内的 ref（ref 也会换引用）。
  */
 const EMPTY_TREE_DATA: Record<string, unknown>[] = []
@@ -108,8 +158,12 @@ const EMPTY_TREE_DATA: Record<string, unknown>[] = []
  * ⚠️ **空数组必须真的传 []**，不能传 undefined ——
  *    el-tree 把 `children === undefined` 视为「还没加载」，会一直转圈。
  *
- * ⚠️ **必须带上 `kind`** —— 插槽里要靠它区分目录与文件。
- *    空目录的 hasChildren 是 false，用它判断会把空目录显示成文件图标（决策 D21）。
+ * ⚠️ **必须带上 `kind`** —— 插槽里要靠它区分目录与文件，
+ *    叶子判定（`isLeaf`）也要靠它 —— 空目录的 hasChildren 是 false，
+ *    用它判断会把空目录显示成文件图标（决策 D21）。
+ *
+ * ⚠️ **这里的 `hasChildren` 是可见口径**（访客侧已剪枝）——
+ *    只作为「可见子节点」的辅助信息，不参与空态判定。
  */
 function toTreeItems(items: DriveTreeNode[]): Record<string, unknown>[] {
   return items.map((item) => ({
@@ -125,6 +179,10 @@ function toTreeItems(items: DriveTreeNode[]): Record<string, unknown>[] {
  *
  * ⚠️ **resolve 必须被无条件调用** —— 成功、失败、**空数组**三种情况都要调，
  *    否则那个节点会永远转圈。
+ *
+ * ⚠️ **`res.node` 就是被展开的那个节点**（`load` 按节点触发）——
+ *    它的 `hasChildren` 是**真实口径**（这个目录实际有没有子节点），
+ *    正好用来区分「真的空」与「子节点全私有」。
  */
 async function handleLoad(node: unknown, resolve: (data: unknown[]) => void): Promise<void> {
   // 根节点的 level 为 0，它请求的是根目录的内容
@@ -141,11 +199,16 @@ async function handleLoad(node: unknown, resolve: (data: unknown[]) => void): Pr
     failed.delete(parentId)
     failedIds.value = failed
 
-    // 记录「这个目录已加载过，加载到的子节点数」——
-    // 剪枝后为空的判据就是「加载过了，但子节点数为 0」
-    const counts = new Map(loadedChildCounts.value)
+    // 记录「这个目录已加载过」+ 它的**真实** has_children。
+    // ⚠️ 后台树不剪枝，两个口径一致 —— 这里记真实口径对后台同样正确。
+    const flags = new Map(loadedRealHasChildren.value)
+    flags.set(parentId, res.node.hasChildren)
+    loadedRealHasChildren.value = flags
+
+    // 同时记下访客**可见**的子节点数 —— 与真实口径配对判定剪枝空
+    const counts = new Map(visibleChildCounts.value)
     counts.set(parentId, res.items.length)
-    loadedChildCounts.value = counts
+    visibleChildCounts.value = counts
 
     // ✅ 必须调用 resolve，且传数组（哪怕空）
     resolve(toTreeItems(res.items))
@@ -173,14 +236,36 @@ function handleNodeClick(node: unknown): void {
  * ⚠️ **必须先判断 kind === 'dir'** —— 文件节点永远不显示
  *    「此目录下没有可公开的内容」（决策 D21）。
  *
- * ⚠️ 判据是「**已经加载过**，且**加载到的子节点数为 0**」——
- *    不是「还没加载过」。没加载过的目录此刻正在转圈，谈不上空不空。
+ * ## 判据：真实口径 `has_children` + 可见口径加载到了 0 个
+ *
+ * | 目录实际情况 | 真实 `has_children` | 可见子节点数 | 该显示提示吗 |
+ * | --- | --- | --- | --- |
+ * | 真的没有子节点 | `false` | 0 | ❌ 不显示 —— 该说「这个目录是空的」 |
+ * | 子节点**全是私有的** | `true` | 0 | ✅ 显示「此目录下没有可公开的内容」 |
+ * | 有公开子节点 | `true` | > 0 | ❌ 不显示 |
+ *
+ * ⚠️ **只看「加载到的子节点数为 0」是不够的** —— 那分不清
+ *    「真的空」与「子节点全私有」。真实口径才能分开。
+ *
+ * ⚠️ **必须先判断「已经加载过」** —— 没加载过的目录此刻正在转圈，
+ *    谈不上空不空。
+ *
+ * ⚠️ **后台树不剪枝** —— 真实口径与可见口径一致，
+ *    「真实有子节点」必然「加载到了 > 0 个」，所以后台永远不显示这句。
+ *
+ * ⚠️ **读 `nodeMap` 的 kind，不读 `loadedRealHasChildren` 的值来判类型** ——
+ *    `nodeMap` 装的是**原始契约节点**，`kind` 100% 可靠（决策 D21）。
  */
 function isPrunedEmptyDir(nodeId: number): boolean {
   const node = nodeMap.value.get(nodeId)
   if (!node || node.kind !== 'dir') return false
-  const count = loadedChildCounts.value.get(nodeId)
-  return count !== undefined && count === 0
+  // 没加载过 → 还在转圈，不是空
+  const realHasChildren = loadedRealHasChildren.value.get(nodeId)
+  if (realHasChildren === undefined) return false
+  // 真的没有子节点 → 「这个目录是空的」，不该显示「没有可公开的内容」
+  if (!realHasChildren) return false
+  // 真实有子节点，但访客一个都看不到 → 剪枝空
+  return visibleChildCounts.value.get(nodeId) === 0
 }
 
 /** 树是否为空（根下没有任何可见子节点） */

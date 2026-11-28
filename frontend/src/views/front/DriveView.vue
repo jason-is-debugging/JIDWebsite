@@ -78,9 +78,12 @@ async function loadChildren(dirId: number): Promise<void> {
     if (seq !== requestSeq) return
     items.value = res.items
     currentName.value = res.node.name
+    // ⚠️ `node.hasChildren` 是**真实**口径 —— 空态判定的唯一依据
+    nodeHasChildren.value = res.node.hasChildren
   } catch (err) {
     if (seq !== requestSeq) return
     items.value = []
+    nodeHasChildren.value = null
     if (err instanceof ApiError && normalizeCode(err.code) === ApiCode.RESOURCE_NOT_VISIBLE) {
       // 不可见与不存在都返回 30002 —— 统一按「找不到」处理，不区分
       notFound.value = true
@@ -105,21 +108,6 @@ async function loadAncestors(dirId: number): Promise<void> {
   } catch {
     // 祖先链拿不到时退化为只有当前目录名（配合「上一级」补偿）
     ancestors.value = []
-  }
-}
-
-/**
- * 查树接口在当前目录下看到的子节点数 —— 用于区分「真空」与「剪枝后为空」
- *
- * ⚠️ 查不到（404 / 网络错误）时置 null，按真空目录处理 ——
- *    宁可少说一句也不要给访客泄露「这里曾经有私有文件」。
- */
-async function loadTreeChildCount(dirId: number): Promise<void> {
-  try {
-    const res = await getPublicTree(dirId)
-    treeChildCount.value = res.items.length
-  } catch {
-    treeChildCount.value = null
   }
 }
 
@@ -164,51 +152,58 @@ function goUp(): void {
 }
 
 /**
- * 空态类型 —— UI 设计 §3.5 方案 A：用树与列表的条目数对比
+ * 当前目录**实际**有没有子节点 —— **真实**口径
  *
- * ⚠️ **两种空态必须分开**（UI §3.4）：
- *   - `root`   → 根目录空 → 「网盘还没有公开文件」
- *   - `dir`    → 真空目录（本来就没子节点）→ 「此目录为空」
- *   - `pruned` → 剪枝后为空（子节点全私有）→ 「此目录下没有可公开的内容」
+ * ⚠️ 来自 `GET /drive/nodes/{id}/children` 响应的 `node.hasChildren`，
+ *    与权限无关：目录里全是私有子节点时它是 `true`。
  *
- * ⚠️ 判据是**同一目录**上两个接口的条目数对比（后端实现说明 §P4）：
- *   `GET /drive/tree?parent_id=X` 的 items 长度 vs
- *   `GET /drive/nodes/X/children` 的 items 长度。
- *   两者不等 → 子节点被剪掉了。
+ * ⚠️ **null = 还没加载到** —— 加载失败或还没返回时无法判定，
+ *    按真空目录处理（宁可少说一句，也不给访客泄露「这里曾经有私有文件」）。
+ */
+const nodeHasChildren = ref<boolean | null>(null)
+
+/**
+ * 空态类型 —— UI 设计 §3.5 访客端三种空态
  *
- * ⚠️ 根目录恒为 public，**不会**被剪枝 → 根目录只有 `root` / `dir` 两种。
+ * | 场景 | 类型 | 文案 |
+ * | --- | --- | --- |
+ * | 根目录没有任何公开内容 | `root` | 「这里还没有公开文件」 |
+ * | 某个目录**确实**没东西 | `dir` | 「这个目录是空的」 |
+ * | 目录里**所有子节点都是私有的**（剪枝后为空） | `pruned` | 「此目录下没有可公开的内容」 |
+ *
+ * ⚠️ **判据是 `node.hasChildren`（真实口径）** —— 不能再用
+ *    「树接口 items 长度 vs 内容列表 items 长度」对比：
+ *    两个接口走**同一个**剪枝函数（`list_visible_children`），
+ *    返回长度**恒等**，对比永远得 0，`pruned` 是死代码。
+ *
+ * ⚠️ 「这个目录是空的」等于告诉访客「这目录确实是空的」，
+ *    而「没有可公开的内容」只暗示有内容、不说有几个、不说什么内容 ——
+ *    措辞差异就是信息泄露差异。
+ *
+ * ⚠️ 根节点恒为 public，**不会**被剪枝 → 根目录只有 `root` / `dir` 两种。
  */
 const emptyKind = computed<'root' | 'dir' | 'pruned'>(() => {
   if (items.value.length > 0) return 'dir'
   if (currentDirId.value === ROOT_ID) return 'root'
-  // 列表为空 —— 看树接口在这个目录下看到了几个子节点
-  const treeCount = treeChildCount.value
-  if (treeCount !== null && treeCount > 0) return 'pruned'
+  // 列表为空 —— 看这个目录**实际**有没有子节点：
+  // 有 → 子节点存在但全被剪掉了 → 「没有可公开的内容」
+  if (nodeHasChildren.value === true) return 'pruned'
   return 'dir'
 })
-
-/**
- * 树接口在当前目录下看到的子节点数
- *
- * null = 还没查到 / 查不到 → 无法判定，按真空目录处理。
- */
-const treeChildCount = ref<number | null>(null)
 
 onMounted(async () => {
   await Promise.all([
     loadChildren(currentDirId.value),
     loadAncestors(currentDirId.value),
-    loadTreeChildCount(currentDirId.value),
   ])
 })
 
 // URL 变化 → 重新加载（深链、面包屑跳级、浏览器前进后退都走这里）
 watch(currentDirId, (id) => {
-  // 换目录先把计数清掉 —— 否则会拿上一个目录的计数判空态
-  treeChildCount.value = null
+  // 换目录先把标记清掉 —— 否则会拿上一个目录的判定判空态
+  nodeHasChildren.value = null
   void loadChildren(id)
   void loadAncestors(id)
-  void loadTreeChildCount(id)
 })
 
 /** 访客树接口 —— 直接传给树组件 */

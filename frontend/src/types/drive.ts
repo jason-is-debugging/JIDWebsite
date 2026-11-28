@@ -9,12 +9,25 @@
 import type { DriveNodeKind, EffectivePermission, Permission, PermissionSource } from './enums'
 
 /**
- * 树节点 —— 访客 / 后台同构
+ * 树里的**子项** —— 访客 / 后台同构
  *
  * 契约 §3.2：不含 size / mime / 权限字段 —— 树只用于导航。
  *
- * `hasChildren` 描述的是「**该项自己**」是否还有子节点，
- * 不是「它所在的目录」。空目录与文件的值都是 false，
+ * ## ⚠️ `hasChildren` 是「**访客可见**」口径
+ *
+ * 它描述的是「**该项自己**」在**访客视角下**还有没有可见子节点 ——
+ * 不是「它所在的目录」，也不是「实际存在性」。
+ *
+ * | 目录实际情况 | `hasChildren` |
+ * | --- | --- |
+ * | 真的没有子节点 | `false` |
+ * | 子节点**全是私有的**（剪枝后为空） | `false` ← ⚠️ 与"真的空"同值 |
+ * | 有公开子节点 | `true` |
+ *
+ * ⚠️ **判定「这个目录是空的」还是「子节点全私有」不能靠它** ——
+ *    要用 [`DriveTreeSelfNode.hasChildren`]（真实口径）。
+ *
+ * 空目录与文件的值都是 false，
  * 所以**判定节点类型必须读 `kind`**（设计决策 D21）。
  */
 export interface DriveTreeNode {
@@ -22,18 +35,49 @@ export interface DriveTreeNode {
   parentId: number | null
   name: string
   kind: DriveNodeKind
+  /** 访客**可见**口径：该项在访客视角下还有没有可见子节点 */
   hasChildren: boolean
   createdAt: string
   updatedAt: string
 }
 
 /**
+ * 被展开的**那个节点本身** —— 响应里的 `node`
+ *
+ * ## ⚠️ `hasChildren` 是「**真实存在**」口径，与 [`DriveTreeNode.hasChildren`] 相反
+ *
+ * 它描述的是「这个目录**实际**有没有子节点」，**不考虑权限**。
+ *
+ * | 目录实际情况 | `node.hasChildren` | 前端应显示 |
+ * | --- | --- | --- |
+ * | 真的没有子节点 | `false` | 「这个目录是空的」 |
+ * | 子节点**全是私有的** | `true` ← ⚠️ 与可见口径相反 | 「这个目录下没有可公开的内容」 |
+ * | 有公开子节点 | `true` | 正常列表 |
+ *
+ * ⚠️ **后端只给布尔值，不给数量** —— 数量会泄露私有节点的存在与结构。
+ *
+ * ⚠️ **类型上刻意与 `DriveTreeNode` 分开** —— 两者 `hasChildren` 同名但口径相反，
+ *    合用一个类型等于把这两个语义混进同一个字段，后人必踩坑。
+ *
+ * ⚠️ 后端的 `node` 载荷**不含** `created_at` / `updated_at`（只有 `items[]` 有）。
+ */
+export interface DriveTreeSelfNode {
+  id: number
+  parentId: number | null
+  name: string
+  kind: DriveNodeKind
+  /** **真实**口径：这个节点实际有没有子节点（不考虑权限） */
+  hasChildren: boolean
+}
+
+/**
  * 树接口的响应包装
  *
- * `node` 是被展开的那个节点本身，`items` 是它的直接子节点。
+ * `node` 是被展开的那个节点本身（真实口径），
+ * `items` 是它的直接子节点（可见口径）。
  */
 export interface DriveTreeResponse {
-  node: DriveTreeNode
+  node: DriveTreeSelfNode
   items: DriveTreeNode[]
 }
 
@@ -117,9 +161,12 @@ export interface DriveAncestor {
 
 /**
  * 目录内容列表的响应包装 —— 访客 / 后台**结构相同**，仅 items 元素类型不同
+ *
+ * ⚠️ `node` 用 [`DriveTreeSelfNode`] —— **真实口径**的 `hasChildren`，
+ *    空态判定（「这个目录是空的」vs「没有可公开的内容」）就靠它。
  */
 export interface DriveChildrenResponse<TItem> {
-  node: DriveTreeNode
+  node: DriveTreeSelfNode
   items: TItem[]
 }
 
