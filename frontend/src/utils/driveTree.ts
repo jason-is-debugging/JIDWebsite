@@ -188,6 +188,32 @@ export function computeDeleteStats(
     }
 
     // 子树未完整加载 → 统计不完整，后代不再展开
+    //
+    // ⚠️ **叶子节点必须直接返回，不能查 isFullyLoaded(id)**。
+    //
+    // `isFullyLoaded(id)` 的语义是「**id 的子节点列表**已加载」——
+    // store 里是 `markLoaded(parentId, childIds)` 标记**父节点**。
+    // 文件永远不是任何人的 parent，所以 `isFullyLoaded(fileId)` **恒为 false**。
+    //
+    // 直接拿它判每个节点 → **任何含文件的子树 complete 都是 false** →
+    // 删除确认框每次都显示「⚠ 部分内容未能统计，实际删除数量可能更多」，
+    // 而实际上文件数已经数对了。
+    //
+    // 叶子（文件 / 明确为空的目录）本来就没有子节点，
+    // 「有没有加载完」对它没有意义。
+    //
+    // 目录则分两种：
+    //   - `hasChildren === false` → 明确没有子节点 → 完整
+    //   - 否则 → 必须已加载，否则 complete = false 且不展开
+    //
+    // ⚠️ `hasChildren` 只有树节点（`DriveTreeNode`）有；
+    //    内容列表条目（`DriveNodeAdmin`）没有这个字段 → undefined，
+    //    走「必须已加载」分支 —— 根节点正是这种情况，
+    //    `ensureSubtreeLoaded` 已经把它的子节点加载并标记过了。
+    const hasChildren = node && 'hasChildren' in node ? node.hasChildren : undefined
+    const isLeaf = node ? node.kind === 'file' || hasChildren === false : true
+    if (isLeaf) return
+
     if (!isFullyLoaded(id)) {
       stats.complete = false
       return
