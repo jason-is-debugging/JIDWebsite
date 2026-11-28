@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { toCamelCaseKey, toCamelCaseKeys, toSnakeCaseKey, toSnakeCaseKeys } from '@/utils/case'
+import {
+  toCamelCaseKey,
+  toCamelCaseKeys,
+  toSnakeCaseBody,
+  toSnakeCaseKey,
+  toSnakeCaseKeys,
+} from '@/utils/case'
 
 /**
  * 键名转换自测 —— 契约 §1.8
@@ -203,6 +209,40 @@ describe('键名转换 —— 契约 §1.8', () => {
         toCamelCaseKeys<Record<string, unknown>>(raw),
       ) as Record<string, unknown>
       expect(round).toEqual(raw)
+    })
+  })
+})
+
+/**
+ * 请求体 camelCase → snake_case
+ *
+ * ⚠️ 锁定一个容易漏的地方：**数组元素里的对象也要转**。
+ *
+ * 批量设置权限的请求体是 `{ nodeIds: number[], permission }` ——
+ * nodeIds 是数字数组，本身不需要转。但如果将来有
+ * `{ items: [{ parentId: 1 }] }` 这种结构，只转顶层就会漏掉。
+ */
+describe('请求体 camelCase → snake_case', () => {
+  it('顶层字段转换', () => {
+    expect(toSnakeCaseBody({ parentId: 3, name: 'a' })).toEqual({ parent_id: 3, name: 'a' })
+  })
+
+  it('批量权限的 nodeIds 数组保持原样', () => {
+    expect(toSnakeCaseBody({ nodeIds: [1, 2, 3], permission: 'private' })).toEqual({
+      node_ids: [1, 2, 3],
+      permission: 'private',
+    })
+  })
+
+  it('数组里的对象也要转', () => {
+    expect(toSnakeCaseBody({ items: [{ parentId: 1, nodeId: 2 }] })).toEqual({
+      items: [{ parent_id: 1, node_id: 2 }],
+    })
+  })
+
+  it('嵌套对象也要转', () => {
+    expect(toSnakeCaseBody({ outer: { innerKey: { deepKey: 1 } } })).toEqual({
+      outer: { inner_key: { deep_key: 1 } },
     })
   })
 })
