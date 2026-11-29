@@ -19,9 +19,18 @@
   --color-warning:#E6A23C; --color-warning-light-9:#FDF6EC;
   --color-danger:#F56C6C;  --color-danger-light-9:#FEF0F0;
   --color-info:#909399;    --color-info-light-9:#F4F4F5;
-  --color-inherit:#409EFF;
-  /* ★ 阶段二新增：阻断紫（唯一新增色值，用于"自身标记与实际生效不一致"） */
+  /* ★ 继承蓝（第四个状态色，仅网盘模块）：本体用于图标/边框/小圆点，
+     浅底标签文字色另见 --color-inherit-on-light */
+  --color-inherit:#409EFF; --color-inherit-light-9:#EAF2FD;
+  /* ★ 阶段二新增：阻断紫（用于"自身标记与实际生效不一致"） */
   --color-blocked:#7C4DFF; --color-blocked-light-9:#F2EEFF;
+  /* ★ 状态标签文字色（浅底上的文字色，比语义主色深一档 —— 对比度达标）
+     依据：设计基调 v1.2 §2.2.1 */
+  --color-public-on-light:#3F7A28;   /* 公开 4.83:1 on #F0F9EB */
+  --color-private-on-light:#8A5A12;  /* 私有 5.51:1 on #FDF6EC */
+  --color-draft-on-light:#606266;    /* 草稿 5.56:1 on #F4F4F5 */
+  --color-inherit-on-light:#2861AA;  /* 继承 5.51:1 on #EAF2FD */
+  --color-blocked-on-light:#6534D6;  /* 阻断 6.12:1 on #F2EEFF */
   --bg-base:#F7F8FA; --bg-surface:#FFFFFF; --bg-subtle:#F2F3F5; --bg-elevated:#FFFFFF;
   --border-light:#E4E7ED; --border:#DCDFE6; --border-strong:#C0C4CC; --border-lighter:#EBEDF0;
   --text-primary:#303133; --text-regular:#606266; --text-secondary:#909399;
@@ -80,12 +89,13 @@ ul{list-style:none}
 .card{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:var(--space-5)}
 .card:hover{border-color:var(--border)}
 .tag{display:inline-flex;align-items:center;height:22px;padding:0 var(--space-2);border-radius:var(--radius-sm);font-size:12px;line-height:18px;font-weight:500;border:1px solid transparent;gap:3px;white-space:nowrap}
-.tag.success{background:var(--color-success-light-9);color:#529b2e;border-color:#c2e7b0}
-.tag.warning{background:var(--color-warning-light-9);color:#b88230;border-color:#f5dab1}
-.tag.info{background:var(--color-info-light-9);color:#73767a;border-color:#dcdfe6}
+.tag.success{background:var(--color-success-light-9);color:var(--color-public-on-light);border-color:#c2e7b0}
+.tag.warning{background:var(--color-warning-light-9);color:var(--color-private-on-light);border-color:#f5dab1}
+.tag.info{background:var(--color-info-light-9);color:var(--color-draft-on-light);border-color:#dcdfe6}
+.tag.inherit{background:var(--color-inherit-light-9);color:var(--color-inherit-on-light);border-color:#c7dcf6}
 .tag.primary{background:var(--color-primary-light-9);color:var(--color-primary);border-color:var(--color-primary-light-7)}
 /* ★ 阶段二新增：阻断紫标签 */
-.tag.blocked{background:var(--color-blocked-light-9);color:var(--color-blocked);border-color:#ddd0ff}
+.tag.blocked{background:var(--color-blocked-light-9);color:var(--color-blocked-on-light);border-color:#ddd0ff}
 .h2{font-size:24px;line-height:32px;font-weight:600;color:var(--text-primary)}
 .h3{font-size:20px;line-height:28px;font-weight:600;color:var(--text-primary)}
 .h1{font-size:28px;line-height:36px;font-weight:600;color:var(--text-primary)}
@@ -250,9 +260,9 @@ ul{list-style:none}
 .perm-seg button:disabled{opacity:.5;cursor:not-allowed}
 .perm-hint{font-size:12px;line-height:18px;color:var(--text-secondary);margin-top:var(--space-2)}
 .perm-effective{border-radius:var(--radius-md);padding:var(--space-3);display:flex;align-items:center;gap:var(--space-2);font-size:14px;line-height:22px}
-.perm-effective.pub{background:var(--color-success-light-9);color:#529b2e}
-.perm-effective.priv{background:var(--color-warning-light-9);color:#b88230}
-.perm-effective.blk{background:var(--color-blocked-light-9);color:var(--color-blocked)}
+.perm-effective.pub{background:var(--color-success-light-9);color:var(--color-public-on-light)}
+.perm-effective.priv{background:var(--color-warning-light-9);color:var(--color-private-on-light)}
+.perm-effective.blk{background:var(--color-blocked-light-9);color:var(--color-blocked-on-light)}
 .perm-source{font-size:13px;line-height:22px;color:var(--text-regular);display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap}
 .perm-source .src-link{color:var(--color-primary);cursor:pointer;border-bottom:1px dashed var(--color-primary-light-3)}
 .perm-source .src-link:hover{color:var(--color-primary-hover)}
@@ -801,7 +811,7 @@ function dirIcon(open){
 function permTagSelf(p){
   if(p==='public')  return '<span class="tag success">✓ 公开</span>';
   if(p==='private') return '<span class="tag warning">🔒 私有</span>';
-  return '<span class="tag info">↳ 继承</span>';
+  return '<span class="tag inherit">↳ 继承</span>';
 }
 function permTagEff(e, blockedBy){
   if(blockedBy) return '<span class="tag blocked">🚫 私有 · 被阻断</span>';
