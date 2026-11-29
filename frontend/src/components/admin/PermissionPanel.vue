@@ -201,7 +201,8 @@ function handleSave(): void {
           class="permission-panel__effective"
           :class="{
             'permission-panel__effective--public': !blocked && detail.effectivePermission === 'public',
-            'permission-panel__effective--private': blocked || detail.effectivePermission === 'private',
+            'permission-panel__effective--private': !blocked && detail.effectivePermission === 'private',
+            'permission-panel__effective--blocked': blocked,
           }"
         >
           <PermissionTag
@@ -424,12 +425,19 @@ function handleSave(): void {
 
 .permission-panel__effective--public {
   background-color: var(--color-success-light-9);
-  color: #529b2e;
+  color: var(--color-public-on-light);
 }
 
+/* 「自己设的私有」（未阻断）—— 橙底，与 PermissionTag 的 private 标签一致 */
 .permission-panel__effective--private {
+  background-color: var(--color-warning-light-9);
+  color: var(--color-private-on-light);
+}
+
+/* 「被祖先阻断」—— 紫底，与 PermissionTag 的 blocked 标签一致 */
+.permission-panel__effective--blocked {
   background-color: var(--color-blocked-light-9);
-  color: var(--color-blocked);
+  color: var(--color-blocked-on-light);
 }
 
 .permission-panel__effective-text {

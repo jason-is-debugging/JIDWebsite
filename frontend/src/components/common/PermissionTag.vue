@@ -9,6 +9,10 @@
  *    绿=公开 / 橙=私有（自己设的）/ 蓝=继承 / 紫=被祖先阻断。
  *    阻断紫是唯一"自身标记与实际生效不一致"的场合，
  *    用橙会与「自己设的私有」混淆 —— 两者的处置方式完全相反。
+ *
+ * ⚠️ **浅底上的文字色一律走 `*-on-light` token**（--color-public-on-light 等），
+ *    **不要**直接用 --color-success / --color-warning / --color-blocked ——
+ *    那些语义主色在浅底上对比度不达标（设计基调 v1.2 §2.2.1）。
  */
 withDefaults(
   defineProps<{
@@ -82,30 +86,30 @@ const LABELS = {
   font-size: 13px;
 }
 
-/* 公开 —— 绿 */
+/* 公开 —— 绿。文字色用 --color-public-on-light（4.83:1），
+   不用 --color-success —— 语义主色在浅底上只有 3.20:1。 */
 .perm-tag--public {
   background-color: var(--color-success-light-9);
-  /* ⚠️ 文字色用 UI 设计指定的值，**不用** --color-success ——
-     设计稿 §十.2 明确给了 `#529b2e` 并验证过对比度 ≥ 4.5:1
-     （浅底上的文字色要比主色深一档）。 */
-  color: #529b2e;
+  color: var(--color-public-on-light);
 }
 
-/* 私有 —— 橙 */
+/* 私有 —— 橙。文字色用 --color-private-on-light（5.51:1）。 */
 .perm-tag--private {
   background-color: var(--color-warning-light-9);
-  color: #b88230;
+  color: var(--color-private-on-light);
 }
 
-/* 继承 —— 蓝灰 */
+/* 继承 —— 蓝。文字色用 --color-inherit-on-light（5.51:1），
+   底色用 --color-inherit-light-9 —— 不要用 --color-info-light-9，
+   那是「信息 / 草稿」的灰底，会和博客草稿标签混淆。 */
 .perm-tag--inherit {
-  background-color: var(--color-info-light-9);
-  color: #73767a;
+  background-color: var(--color-inherit-light-9);
+  color: var(--color-inherit-on-light);
 }
 
-/* 被祖先阻断 —— 阻断紫 */
+/* 被祖先阻断 —— 阻断紫。文字色用 --color-blocked-on-light（6.12:1）。 */
 .perm-tag--blocked {
   background-color: var(--color-blocked-light-9);
-  color: var(--color-blocked);
+  color: var(--color-blocked-on-light);
 }
 </style>

@@ -26,6 +26,10 @@
 
   /* ---------- 语义色 ----------
    * 语义不可挪用：绿=公开/成功，橙=私有/警告，红=危险/错误，灰=信息
+   *
+   * ⚠️ 这些是「语义主色」—— 用于图标 / 边框 / 小圆点 / 实心填充。
+   *    **不要**直接拿它们当浅底（light-9）上的文字色，对比度不达标。
+   *    浅底文字色见下方「状态标签文字色」。
    */
   --color-success: #67c23a;
   --color-success-light-9: #f0f9eb;
@@ -35,8 +39,23 @@
   --color-danger-light-9: #fef0f0;
   --color-info: #909399;
   --color-info-light-9: #f4f4f5;
-  /* Element Plus 的链接色，与主色区分开（用于纯文字链接） */
+
+  /* ---------- 继承蓝（网盘权限「继承」状态） ----------
+   * 第四个状态色。蓝，与主色靛蓝区分：只用于图标 / 边框 / 小圆点，
+   * 不用于大面积填充。
+   */
   --color-inherit: #409eff;
+  --color-inherit-light-9: #eaf2fd;
+
+  /* ---------- 状态标签文字色（浅底上的文字色，比语义主色深一档） ----------
+   * 设计依据：设计基调 v1.2 §2.2.1。标签文字 12–13px，不适用大字豁免，
+   * 一律按 WCAG AA 4.5:1 判定。
+   */
+  --color-public-on-light: #3f7a28;    /* 公开 4.83:1 on #f0f9eb */
+  --color-private-on-light: #8a5a12;   /* 私有 5.51:1 on #fdf6ec */
+  --color-draft-on-light: #606266;     /* 草稿 5.56:1 on #f4f4f5 */
+  --color-inherit-on-light: #2861aa;   /* 继承 5.51:1 on #eaf2fd */
+  --color-blocked-on-light: #6534d6;   /* 阻断 6.12:1 on #f2eeff */
 
   /* ---------- 阻断紫（阶段二新增） ----------
    * 唯一的新增色值。用在「自身标记与实际生效不一致」的场合：
@@ -46,6 +65,7 @@
    */
   --color-blocked: #7c4dff;
   --color-blocked-light-9: #f2eeff;
+  --color-blocked-on-light: #6534d6;
 
   /* ---------- 中性色阶 ---------- */
   --color-bg-base: #f7f8fa;
