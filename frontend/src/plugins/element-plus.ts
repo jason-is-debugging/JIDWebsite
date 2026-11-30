@@ -49,12 +49,17 @@ import {
   ElInput,
   ElInputNumber,
   ElOption,
+  ElPagination,
   ElProgress,
+  ElRadio,
   ElRadioButton,
   ElRadioGroup,
   ElResult,
   ElSelect,
+  ElSkeleton,
   ElSwitch,
+  ElTable,
+  ElTableColumn,
   ElTag,
   ElTooltip,
   ElTree,
@@ -101,14 +106,19 @@ import type { App } from 'vue'
  */
 import {
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Brush,
+  Calendar,
   ChatDotRound,
   ChatLineSquare,
   CircleClose,
+  Clock,
   Collection,
   Connection,
   Cpu,
+  Delete,
   Document,
   EditPen,
   Expand,
@@ -122,12 +132,18 @@ import {
   Message,
   Minus,
   Picture,
+  Plus,
   Position,
+  PriceTag,
   Promotion,
+  Rank,
   Reading,
+  Refresh,
+  Search,
   Select,
   Setting,
   Share,
+  Timer,
   Top,
   Tools,
   TopRight,
@@ -135,6 +151,7 @@ import {
   User,
   UserFilled,
   VideoCamera,
+  View,
   Warning,
 } from '@element-plus/icons-vue'
 // 函数式 API（ElMessage / ElMessageBox）按需 import 时会自动带对应样式，
@@ -176,12 +193,16 @@ import 'element-plus/theme-chalk/el-icon.css'
 import 'element-plus/theme-chalk/el-input.css'
 import 'element-plus/theme-chalk/el-input-number.css'
 import 'element-plus/theme-chalk/el-option.css'
+import 'element-plus/theme-chalk/el-pagination.css'
 import 'element-plus/theme-chalk/el-progress.css'
 import 'element-plus/theme-chalk/el-radio-button.css'
+import 'element-plus/theme-chalk/el-radio.css'
 import 'element-plus/theme-chalk/el-radio-group.css'
 import 'element-plus/theme-chalk/el-result.css'
 import 'element-plus/theme-chalk/el-select.css'
+import 'element-plus/theme-chalk/el-skeleton.css'
 import 'element-plus/theme-chalk/el-switch.css'
+import 'element-plus/theme-chalk/el-table.css'
 import 'element-plus/theme-chalk/el-tag.css'
 import 'element-plus/theme-chalk/el-tooltip.css'
 import 'element-plus/theme-chalk/el-tree.css'
@@ -203,12 +224,17 @@ const COMPONENTS = [
   ElInput,
   ElInputNumber,
   ElOption,
+  ElPagination,
   ElProgress,
+  ElRadio,
   ElRadioButton,
   ElRadioGroup,
   ElResult,
   ElSelect,
+  ElSkeleton,
   ElSwitch,
+  ElTable,
+  ElTableColumn,
   ElTag,
   ElTooltip,
   ElTree,
@@ -226,14 +252,19 @@ const COMPONENTS = [
  */
 const ICON_COMPONENTS = [
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Brush,
+  Calendar,
   ChatDotRound,
   ChatLineSquare,
   CircleClose,
+  Clock,
   Collection,
   Connection,
   Cpu,
+  Delete,
   Document,
   EditPen,
   Expand,
@@ -247,12 +278,18 @@ const ICON_COMPONENTS = [
   Message,
   Minus,
   Picture,
+  Plus,
   Position,
+  PriceTag,
   Promotion,
+  Rank,
   Reading,
+  Refresh,
+  Search,
   Select,
   Setting,
   Share,
+  Timer,
   Top,
   Tools,
   TopRight,
@@ -260,6 +297,7 @@ const ICON_COMPONENTS = [
   User,
   UserFilled,
   VideoCamera,
+  View,
   Warning,
 ]
 

@@ -99,6 +99,16 @@ const activePath = computed(() => {
 
       <!-- 右侧入口 -->
       <div class="front-nav__actions">
+        <!--
+          ⚠️ **搜索入口指向搜索页** —— 搜索页没有 `q` 参数时会重定向回列表页，
+             所以点进来看到的是博客列表（不算坏），但用户预期是搜索框。
+             这里给的是「带空关键词跳列表」的语义，等 UI 稿确认是否要做成弹窗。
+        -->
+        <RouterLink to="/blog/search" class="front-nav__search" aria-label="搜索文章">
+          <el-icon><Search /></el-icon>
+          <span v-if="!isMobile">搜索</span>
+        </RouterLink>
+
         <RouterLink v-if="showSetupEntry" to="/admin/setup" class="front-nav__setup">
           初始化站点
         </RouterLink>
@@ -242,6 +252,28 @@ const activePath = computed(() => {
   border-radius: var(--radius-sm);
 }.front-nav__actions {
   margin-left: auto;
+}
+
+.front-nav__search {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 40px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.front-nav__search:hover {
+  color: var(--color-primary);
+}
+
+.front-nav__search:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .front-nav__setup {

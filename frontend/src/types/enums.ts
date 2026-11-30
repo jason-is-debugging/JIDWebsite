@@ -4,6 +4,40 @@ export type Visibility = 'public' | 'private' | 'draft'
 /** 网盘文件权限 —— 与博客可见性互不联动 */
 export type Permission = 'public' | 'private' | 'inherit'
 
+/**
+ * 访客列表排序 —— `latest`（最新发布）/ `oldest`（最早发布）/ `hot`（最热）
+ */
+export type ArticleSort = 'latest' | 'oldest' | 'hot'
+
+/**
+ * 后台列表排序 —— `updated_at` / `published_at` / `view_count`
+ *
+ * ⚠️ **与访客侧的 `ArticleSort` 是两个不同的枚举**：
+ *    访客用 `latest`（发布时间倒序），后台用 `updated_at`（更新时间倒序）。
+ *    两者默认值不同、语义不同，**不要合并**。
+ */
+export type ArticleAdminSort = 'updated_at' | 'published_at' | 'view_count'
+
+/** 标签组合模式 —— `and`（同时包含）/ `or`（任一包含） */
+export type TagMatchMode = 'and' | 'or'
+
+/** 发布来源 —— 阶段四的 `upload` 留位 */
+export type ArticleSource = 'editor' | 'upload'
+
+/**
+ * 标签预设色 —— **封闭枚举，不是自由十六进制**
+ *
+ * 数据库里有 CHECK 约束，不会出现前端渲染不出来的颜色。
+ */
+export type TagColor = 'default' | 'primary' | 'success' | 'warning' | 'danger' | 'info'
+
+/**
+ * 封面异常提示
+ *
+ * `null` = 封面正常或本来就没设封面（不提示）
+ */
+export type CoverWarning = 'node_missing' | 'node_private' | 'file_missing' | null
+
 /** 角色 —— 契约 §1.5 */
 export type Role = 'guest' | 'admin'
 

@@ -25,8 +25,22 @@ export const frontRoutes: RouteRecordRaw[] = [
       {
         path: 'blog',
         name: 'front-blog',
-        component: () => import('@/views/front/PlaceholderView.vue'),
-        meta: { title: '博客', stage: '阶段三' },
+        component: () => import('@/views/front/BlogListView.vue'),
+        meta: { title: '博客' },
+      },
+      {
+        // ⚠️ **静态路径必须排在 `blog/:slug` 前面** ——
+        //    否则 `search` 会被当成 slug 匹配，详情页会收到 id_or_slug='search'
+        path: 'blog/search',
+        name: 'front-blog-search',
+        component: () => import('@/views/front/BlogSearchView.vue'),
+        meta: { title: '搜索' },
+      },
+      {
+        path: 'blog/:slug',
+        name: 'front-blog-detail',
+        component: () => import('@/views/front/BlogDetailView.vue'),
+        meta: { title: '文章' },
       },
       {
         path: 'drive',

@@ -1,0 +1,371 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import MarkdownEditor from '@/components/markdown/MarkdownEditor.vue'
+import ArticleMetaForm from '@/components/admin/ArticleMetaForm.vue'
+import ArticleConflictDialog from '@/components/admin/ArticleConflictDialog.vue'
+import MarkdownImageUpload from '@/components/admin/MarkdownImageUpload.vue'
+import { useArticleEditor } from '@/composables/useArticleEditor'
+import { useBlogAdminStore } from '@/stores/blogAdmin'
+import { useMediaQuery } from '@/composables/useMediaQuery'
+import type { MarkdownEditorLayout } from '@/types/markdown'
+
+/**
+ * 后台文章编辑器页
+ *
+ * ⚠️ **新建与编辑是同一个组件** —— 靠路由参数区分。
+ *
+ * ⚠️ **自动保存与冲突逻辑全在 `useArticleEditor` 里** ——
+ *    页面只管编排（元信息表单 + 编辑器 + 保存条 + 冲突框 + 离开确认）。
+ */
+
+const route = useRoute()
+const router = useRouter()
+const blogAdminStore = useBlogAdminStore()
+
+/** 移动端判定 */
+const isMobile = useMediaQuery('(max-width: 767px)')
+
+/**
+ * 编辑器布局模式
+ *
+ * ⚠️ **局部 ref** —— 只有这一个页面用。
+ *    移动端默认 `'write'`（需求 M-07 第 3 条）。
+ */
+const layout = ref<MarkdownEditorLayout>(isMobile.value ? 'write' : 'split')
+
+const editor = useArticleEditor()
+
+/** 是不是新建 */
+const isNew = computed(() => route.name === 'admin-article-new')
+
+/** 要编辑的文章 id */
+const articleId = computed(() => {
+  const raw = route.params.id
+  const parsed = typeof raw === 'string' ? Number.parseInt(raw, 10) : NaN
+  return Number.isInteger(parsed) ? parsed : null
+})
+
+/** 冲突对话框是否打开 */
+const conflictVisible = ref(false)
+/** 是否是「手动保存」触发的冲突 —— 只有这种情况才弹框 */
+const conflictFromManualSave = ref(false)
+
+/** 图片上传对话框 */
+const imageUploadVisible = ref(false)
+
+/** 打开图片上传 */
+function openImageUpload(): void {
+  imageUploadVisible.value = true
+}
+
+/**
+ * 图片上传完成 —— 插入到正文末尾
+ *
+ * ⚠️ **插到末尾而不是光标处** —— 编辑器的 textarea 光标位置
+ *    没有对外暴露接口（MarkdownEditor 的 `insert` 是内部方法）。
+ *    插到末尾后用户可以自己拖动调整位置。
+ */
+function handleImageInserted(markdown: string): void {
+  const current = editor.contentMd.value
+  const separator = current === '' || current.endsWith('\n') ? '' : '\n'
+  // ⚠️ **改 contentMd 会触发 composable 里的 watch** → 自动标记 dirty
+  editor.contentMd.value = `${current}${separator}${markdown}\n`
+}
+
+/** 保存条文案 */
+const saveStateText = computed(() => {
+  switch (editor.saveState.value) {
+    case 'idle':
+      return isNew.value ? '尚未保存' : '已保存'
+    case 'dirty':
+      return '有未保存的修改'
+    case 'saving':
+      return '保存中…'
+    case 'saved':
+      return '已保存'
+    case 'conflict':
+      return '有冲突，服务端版本更新'
+    case 'error':
+      return editor.saveError.value || '保存失败'
+  }
+})
+
+/**
+ * 有未保存的修改（含正在保存中）
+ *
+ * ⚠️ **新建且一个字都没写时不拦** —— 空页面离开不烦人（需求 §3.1.4）。
+ */
+const hasUnsavedChanges = computed(
+  () => editor.dirty.value || editor.saveState.value === 'saving',
+)
+
+/** 手动保存 */
+async function handleSave(): Promise<void> {
+  conflictFromManualSave.value = false
+  await editor.saveManually()
+}
+
+/**
+ * ⚠️ **自动保存冲突不弹框** —— 频繁保存会一直弹，打断写作。
+ *    只有**手动保存**触发的冲突才弹对话框。
+ */
+watch(editor.conflicted, (value) => {
+  if (!value) return
+  if (!conflictFromManualSave.value) return
+  conflictVisible.value = true
+})
+
+/** 「用我的覆盖」—— 把 revision 改成服务端最新值重发 */
+async function handleOverwrite(): Promise<void> {
+  conflictVisible.value = false
+  await editor.overwriteWithMine()
+  ElMessage.success('已用本地内容覆盖服务端版本')
+}
+
+/** 「载入最新」—— 丢弃本地内容，重新拉服务端版本 */
+async function handleReload(): Promise<void> {
+  conflictVisible.value = false
+  await editor.reloadLatest()
+  ElMessage.success('已载入最新版本')
+}
+
+/** 键盘快捷键 —— Ctrl/Cmd + S 手动保存 */
+function onKeydown(e: KeyboardEvent): void {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    // ⚠️ **必须 preventDefault** —— 否则会触发浏览器的「保存网页」
+    e.preventDefault()
+    void handleSave()
+  }
+}
+
+/** 关闭标签页前的未保存确认 */
+function handleBeforeUnload(e: BeforeUnloadEvent): void {
+  if (!hasUnsavedChanges.value) return
+  // ⚠️ 现代浏览器要求设置 returnValue 才能显示确认框
+  e.preventDefault()
+  e.returnValue = ''
+}
+
+onMounted(async () => {
+  await blogAdminStore.ensureLoaded()
+  if (!isNew.value && articleId.value !== null) {
+    await editor.load(articleId.value)
+  }
+  window.addEventListener('keydown', onKeydown)
+  window.addEventListener('beforeunload', handleBeforeUnload)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+})
+
+/** 移动端路由离开确认 */
+onBeforeRouteLeave(() => {
+  if (!hasUnsavedChanges.value) return true
+  return window.confirm('有未保存的修改，确定离开吗？')
+})
+</script>
+
+<template>
+  <div class="blog-editor">
+    <!-- 加载中 -->
+    <div v-if="editor.loading.value" class="blog-editor__loading">
+      <el-skeleton :rows="8" animated />
+    </div>
+
+    <!-- 加载失败 -->
+    <div v-else-if="editor.loadError.value !== ''" class="blog-editor__error">
+      <p class="blog-editor__error-text">{{ editor.loadError.value }}</p>
+      <el-button type="primary" @click="router.back()">返回</el-button>
+    </div>
+
+    <template v-else>
+      <!-- 保存条 -->
+      <header class="blog-editor__bar">
+        <div class="blog-editor__bar-left">
+          <el-button link @click="router.push({ name: 'admin-articles' })">← 返回列表</el-button>
+          <span class="blog-editor__save-state" :class="`blog-editor__save-state--${editor.saveState.value}`">
+            {{ saveStateText }}
+          </span>
+        </div>
+
+        <div class="blog-editor__bar-right">
+          <el-button :loading="editor.saveState.value === 'saving'" @click="handleSave">
+            保存
+          </el-button>
+        </div>
+      </header>
+
+      <!-- 冲突提示条 —— 自动保存冲突时静默标记，不弹框 -->
+      <el-alert
+        v-if="editor.conflicted.value && !conflictVisible"
+        type="warning"
+        :closable="false"
+        show-icon
+        title="这篇文章在别处被修改过"
+      >
+        <template #default>
+          <el-button link type="primary" @click="conflictVisible = true">处理冲突</el-button>
+        </template>
+      </el-alert>
+
+      <!-- 封面异常提示 -->
+      <el-alert
+        v-if="editor.coverWarning.value !== null"
+        type="warning"
+        :closable="false"
+        show-icon
+        title="封面不可用"
+      />
+
+      <div class="blog-editor__body">
+        <!-- 元信息表单 -->
+        <aside class="blog-editor__meta">
+          <ArticleMetaForm
+            :model="editor.form.value"
+            :categories="blogAdminStore.categories"
+            :tags="blogAdminStore.tags"
+            @update:model="editor.form.value = $event"
+            @submit="handleSave"
+          />
+        </aside>
+
+        <!-- 编辑区 -->
+        <main class="blog-editor__main">
+          <!--
+            ⚠️ **不用手动调 `markDirty()`** ——
+               composable 自己 watch `contentMd`，内容一变就标记。
+               页面再调一次会**重复计数**（版本号跳 2），
+               虽然不影响正确性，但会让「保存期间又改了」的判定更敏感。
+          -->
+          <MarkdownEditor
+            v-model="editor.contentMd.value"
+            v-model:layout="layout"
+            :mobile="isMobile"
+            :on-image-request="openImageUpload"
+          />
+        </main>
+      </div>
+
+      <!-- 冲突对话框 -->
+      <ArticleConflictDialog
+        v-model="conflictVisible"
+        :current-revision="editor.conflictRevision.value"
+        :expected-revision="editor.revision.value"
+        @overwrite="handleOverwrite"
+        @reload="handleReload"
+      />
+
+      <!-- 图片上传 -->
+      <MarkdownImageUpload
+        v-model="imageUploadVisible"
+        @inserted="handleImageInserted"
+      />
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.blog-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6) var(--space-8);
+}
+
+.blog-editor__loading,
+.blog-editor__error {
+  padding: var(--space-5) 0;
+}
+
+.blog-editor__error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.blog-editor__error-text {
+  margin: 0;
+  font-size: var(--font-size-body);
+  color: var(--color-danger);
+}
+
+.blog-editor__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border-lighter);
+}
+
+.blog-editor__bar-left,
+.blog-editor__bar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.blog-editor__save-state {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.blog-editor__save-state--dirty {
+  color: var(--color-warning);
+}
+
+.blog-editor__save-state--saved {
+  color: var(--color-public-on-light);
+}
+
+.blog-editor__save-state--conflict,
+.blog-editor__save-state--error {
+  color: var(--color-danger);
+}
+
+.blog-editor__body {
+  display: flex;
+  gap: var(--space-5);
+  align-items: flex-start;
+}
+
+.blog-editor__meta {
+  flex-shrink: 0;
+  width: 320px;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-lighter);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-surface);
+}
+
+.blog-editor__main {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 1279px) {
+  .blog-editor__meta {
+    width: 300px;
+  }
+}
+
+@media (max-width: 767px) {
+  .blog-editor {
+    padding: var(--space-4) var(--space-4) var(--space-6);
+  }
+
+  /* ⚠️ 移动端元信息表单收成顶部折叠区 */
+  .blog-editor__body {
+    flex-direction: column;
+  }
+
+  .blog-editor__meta {
+    width: 100%;
+  }
+}
+</style>

@@ -1,0 +1,55 @@
+/*
+ * 博客模块的全局样式
+ *
+ * ⚠️ **只放跨组件共享的样式** —— 组件自己的样式用 `<style scoped>`。
+ *    这里放的是「多处都要用、但不该在每个组件里重复写」的规则。
+ */
+
+/*
+ * 搜索命中高亮
+ *
+ * ⚠️ **用中性色阶（黄底深字），不用主色** —— 主色是靛蓝，
+ *    做高亮底色太重（契约 §四.8）。
+ */
+.article-card mark {
+  background-color: var(--color-warning-light-9);
+  color: var(--color-private-on-light);
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+/*
+ * 标签的六个预设色 —— 与 `TagColorPicker` 的色块一致。
+ *
+ * ⚠️ **这里用 `--light-9` 浅底 + 深色文字** —— 直接拿语义主色当浅底上的文字色，
+ *    对比度不达标（tokens.css 里的 `*-on-light` 就是干这个的）。
+ */
+.tag-color-default {
+  background-color: var(--color-info-light-9);
+  color: var(--color-draft-on-light);
+}
+
+.tag-color-primary {
+  background-color: var(--color-primary-light-9);
+  color: var(--color-primary);
+}
+
+.tag-color-success {
+  background-color: var(--color-success-light-9);
+  color: var(--color-public-on-light);
+}
+
+.tag-color-warning {
+  background-color: var(--color-warning-light-9);
+  color: var(--color-private-on-light);
+}
+
+.tag-color-danger {
+  background-color: var(--color-danger-light-9);
+  color: var(--color-danger);
+}
+
+.tag-color-info {
+  background-color: var(--color-info-light-9);
+  color: var(--color-draft-on-light);
+}

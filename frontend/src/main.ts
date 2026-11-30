@@ -12,6 +12,7 @@ import '@/styles/reset.css'
 import '@/styles/element-theme.css'
 import '@/styles/layout.css'
 import '@/styles/markdown.css'
+import '@/styles/blog.css'
 
 const app = createApp(App)
 const pinia = createPinia()

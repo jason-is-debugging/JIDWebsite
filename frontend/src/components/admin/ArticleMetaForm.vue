@@ -1,0 +1,169 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import CoverPicker from '@/components/admin/CoverPicker.vue'
+import type { ArticleFormModel } from '@/composables/useArticleEditor'
+import type { CategoryAdmin, TagAdmin } from '@/types/blog'
+import type { Visibility } from '@/types/enums'
+
+/**
+ * 元信息表单 —— 标题 / slug / 摘要 / 封面 / 分类 / 标签 / 可见性 / 置顶
+ *
+ * ⚠️ **不自己保存** —— emit 出去由页面调 api。
+ *
+ * ⚠️ **字段清单来自契约的请求体表** —— 后端要什么就显示什么。
+ */
+
+const props = defineProps<{
+  /** 表单模型 */
+  model: ArticleFormModel
+  /** 分类字典 */
+  categories: CategoryAdmin[]
+  /** 标签字典 */
+  tags: TagAdmin[]
+  /** 字段级错误 —— 后端返回的 `errors[]` */
+  fieldError?: string | null
+  /** 提交中 */
+  submitting?: boolean
+}>()
+
+const emit = defineEmits<{
+  /** 表单变化 */
+  'update:model': [model: ArticleFormModel]
+  /** 提交 */
+  submit: []
+}>()
+
+/** 可见性选项 */
+const VISIBILITY_OPTIONS: { value: Visibility; label: string }[] = [
+  { value: 'public', label: '公开' },
+  { value: 'private', label: '私有' },
+  { value: 'draft', label: '草稿' },
+]
+
+/** 标题是否为空 —— 提交前校验 */
+const titleMissing = computed(() => props.model.title.trim() === '')
+
+/**
+ * 改一个字段
+ *
+ * ⚠️ **每次改动都 emit 整个新对象** —— 不改原对象（Vue 的响应式追踪
+ *    依赖「换了引用」）。
+ */
+function patch(changes: Partial<ArticleFormModel>): void {
+  emit('update:model', { ...props.model, ...changes })
+}
+
+function onVisibilityChange(value: string | number | boolean | undefined): void {
+  if (value === 'public' || value === 'private' || value === 'draft') {
+    patch({ visibility: value })
+  }
+}
+</script>
+
+<template>
+  <el-form class="article-meta-form" label-width="72px" @submit.prevent="emit('submit')">
+    <el-form-item label="标题" required :error="fieldError ?? undefined">
+      <el-input
+        :model-value="model.title"
+        placeholder="文章标题"
+        maxlength="200"
+        @update:model-value="(v: string) => patch({ title: v })"
+      />
+    </el-form-item>
+
+    <el-form-item label="别名">
+      <!--
+        ⚠️ **留空 = 服务端自动生成** —— 不在前端校验 slug 格式（后端做）。
+        ⚠️ **提示要写清**：手填的 slug 会直接变成 URL。
+      -->
+      <el-input
+        :model-value="model.slug"
+        placeholder="留空自动生成（如 my-first-post）"
+        @update:model-value="(v: string) => patch({ slug: v })"
+      />
+    </el-form-item>
+
+    <el-form-item label="摘要">
+      <el-input
+        :model-value="model.summary"
+        type="textarea"
+        :rows="2"
+        placeholder="留空自动截取正文前 150 字"
+        @update:model-value="(v: string) => patch({ summary: v })"
+      />
+    </el-form-item>
+
+    <el-form-item label="封面">
+      <CoverPicker
+        :node-id="model.coverNodeId"
+        :url="model.coverUrl"
+        @update:node-id="(v) => patch({ coverNodeId: v })"
+        @update:url="(v) => patch({ coverUrl: v })"
+      />
+    </el-form-item>
+
+    <el-form-item label="分类">
+      <el-select
+        :model-value="model.categoryId"
+        placeholder="未分类"
+        clearable
+        class="article-meta-form__control"
+        @update:model-value="(v: number | null | undefined) => patch({ categoryId: v ?? null })"
+      >
+        <el-option
+          v-for="c in categories"
+          :key="c.id"
+          :value="c.id"
+          :label="c.name"
+        />
+      </el-select>
+    </el-form-item>
+
+    <el-form-item label="标签">
+      <el-select
+        :model-value="model.tagIds"
+        multiple
+        placeholder="选择标签"
+        class="article-meta-form__control"
+        @update:model-value="(v: number[]) => patch({ tagIds: v })"
+      >
+        <el-option v-for="t in tags" :key="t.id" :value="t.id" :label="t.name" />
+      </el-select>
+    </el-form-item>
+
+    <el-form-item label="可见性">
+      <el-radio-group
+        :model-value="model.visibility"
+        @update:model-value="onVisibilityChange"
+      >
+        <el-radio-button v-for="o in VISIBILITY_OPTIONS" :key="o.value" :value="o.value">
+          {{ o.label }}
+        </el-radio-button>
+      </el-radio-group>
+    </el-form-item>
+
+    <el-form-item label="置顶">
+      <el-switch
+        :model-value="model.isTop"
+        @update:model-value="(v: string | number | boolean) => patch({ isTop: Boolean(v) })"
+      />
+    </el-form-item>
+
+    <el-form-item>
+      <el-button type="primary" :loading="submitting" :disabled="titleMissing" @click="emit('submit')">
+        保存
+      </el-button>
+    </el-form-item>
+  </el-form>
+</template>
+
+<style scoped>
+.article-meta-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.article-meta-form__control {
+  width: 100%;
+}
+</style>

@@ -28,11 +28,23 @@ const props = withDefaults(
     mobile?: boolean
     /** 源码字符上限提示 */
     maxLength?: number
+    /**
+     * 请求插入图片
+     *
+     * ⚠️ **编辑器不直接依赖网盘** —— 它是阶段一就写好的通用组件
+     *    （四处复用）。上传是博客后台特有的（要选网盘目录），
+     *    由页面注入回调。
+     *
+     * ⚠️ **不传这个 prop 时图片按钮置灰** —— 没接入上传流程时
+     *    不该给一个点了没反应的按钮。
+     */
+    onImageRequest?: () => void
   }>(),
   {
     layout: 'split',
     mobile: false,
     maxLength: 100000,
+    onImageRequest: undefined,
   },
 )
 
@@ -180,8 +192,20 @@ interface ToolbarItem {
   action: () => void
 }
 
+/**
+ * 插入 Mermaid 围栏
+ *
+ * ⚠️ **只是插一个代码围栏** —— 不走后端，也不做任何图表生成。
+ *    渲染由 `MarkdownView` 里的 `MermaidBlock` 懒加载完成。
+ */
+function insertMermaid(): void {
+  insert('\n```mermaid\n', '\n```\n', 'flowchart TD\n  A --> B')
+}
+
 const toolbarItems: ToolbarItem[] = [
+  { key: 'h1', label: '一级标题', icon: 'Memo', action: () => insertLinePrefix('# ') },
   { key: 'h2', label: '二级标题', icon: 'Memo', action: () => insertLinePrefix('## ') },
+  { key: 'h3', label: '三级标题', icon: 'Memo', action: () => insertLinePrefix('### ') },
   { key: 'bold', label: '加粗', icon: 'EditPen', action: () => insert('**', '**', '加粗文本') },
   { key: 'italic', label: '斜体', icon: 'Brush', action: () => insert('*', '*', '斜体文本') },
   {
@@ -197,6 +221,12 @@ const toolbarItems: ToolbarItem[] = [
     action: () => insert('\n```\n', '\n```\n', '代码'),
   },
   {
+    key: 'mermaid',
+    label: 'Mermaid 图表',
+    icon: 'Share',
+    action: insertMermaid,
+  },
+  {
     key: 'table',
     label: '表格',
     icon: 'Grid',
@@ -207,9 +237,12 @@ const toolbarItems: ToolbarItem[] = [
     key: 'image',
     label: '图片',
     icon: 'Picture',
-    disabled: true,
-    hint: '网盘图片上传将在阶段二开放',
-    action: () => undefined,
+    // ⚠️ **阶段二已开放上传** —— 之前这里是 `disabled: true`，
+    //    提示写着「网盘图片上传将在阶段二开放」（需求 C-10 的遗留缺口）。
+    //    现在由页面注入上传回调；没注入时置灰并说明原因。
+    disabled: props.onImageRequest === undefined,
+    hint: props.onImageRequest === undefined ? '当前上下文不支持图片上传' : '上传到网盘后插入',
+    action: () => props.onImageRequest?.(),
   },
   { key: 'divider', label: '分割线', icon: 'Minus', action: insertDivider },
 ]
