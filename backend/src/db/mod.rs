@@ -77,6 +77,22 @@ pub async fn build_pool(config: &DatabaseConfig) -> Result<sqlx::SqlitePool, App
         // 读代码时容易误解成"跟着环境变量走"，所以在这里写死。
         .max_connections(config.max_connections.min(5))
         .acquire_timeout(Duration::from_secs(config.connect_timeout_secs))
+        // **每个连接都要开外键约束**。
+        //
+        // SQLite 的 `PRAGMA foreign_keys` **默认是关闭的**，而且它是
+        // **按连接**的设置，不是数据库文件的属性 —— 连接池里的每条
+        // 连接都得单独设一次。
+        //
+        // 不开的后果：`drive_node` 的自引用外键、`article.category_id`
+        // 指向 `category.id`、`article_tag` 的双向外键**全部形同虚设** ——
+        // 删分类不会置空文章的 `category_id`，绑标签可以指向不存在的文章。
+        // 阶段三数据模型 §三 明确要求这一句。
+        .after_connect(|conn, _meta| {
+            Box::pin(async move {
+                sqlx::query("PRAGMA foreign_keys = ON;").execute(conn).await?;
+                Ok(())
+            })
+        })
         .connect_with(opts)
         .await
         .map_err(|e| {

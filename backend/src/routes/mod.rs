@@ -35,7 +35,20 @@ pub fn api_router(state: AppState) -> Router {
         // axum 按段数匹配，`{id}/children` 是两段，这里是一段。
         .route("/drive/nodes/{id}", get(handlers::drive::detail))
         .route("/drive/files/{id}/download", get(handlers::drive::download))
-        .route("/drive/files/{id}/content", get(handlers::drive::content));
+        .route("/drive/files/{id}/content", get(handlers::drive::content))
+        // 博客访客侧。可见性过滤在 service 层与 SQL 层完成。
+        .route("/blog/articles", get(handlers::blog::guest::list_articles))
+        .route(
+            "/blog/articles/{id_or_slug}",
+            get(handlers::blog::guest::article_detail),
+        )
+        .route(
+            "/blog/articles/{id_or_slug}/neighbors",
+            get(handlers::blog::guest::neighbor_articles),
+        )
+        .route("/blog/categories", get(handlers::blog::guest::list_categories))
+        .route("/blog/tags", get(handlers::blog::guest::tag_cloud))
+        .route("/blog/search", get(handlers::blog::guest::search));
 
     // 后台接口：需管理员
     let admin = Router::new()
@@ -147,6 +160,94 @@ pub fn api_router(state: AppState) -> Router {
             middleware::auth::handle,
         ));
 
+    // 博客后台。
+    //
+    // ⚠️ **路由顺序要紧**：`/admin/blog/articles/views/reset` 必须注册在
+    // `/admin/blog/articles/{id}` **之前** —— 否则 `{id}` 会把 `views` 当成
+    // 文章 ID 吃掉，"全部清零"永远匹配不到。
+    //
+    // 同理 `/admin/blog/articles/batch` 必须在 `{id}` 之前。
+    let blog_admin = Router::new()
+        // ---- 文章：批量与固定路径 ----
+        .route(
+            "/admin/blog/articles/batch",
+            post(handlers::blog::admin_article::batch_articles),
+        )
+        .route(
+            "/admin/blog/articles/views/reset",
+            post(handlers::blog::admin_article::reset_all_view_counts),
+        )
+        // ---- 文章：单篇操作 ----
+        .route(
+            "/admin/blog/articles/{id}",
+            get(handlers::blog::admin_article::article_detail)
+                .put(handlers::blog::admin_article::update_article)
+                .delete(handlers::blog::admin_article::delete_article),
+        )
+        .route(
+            "/admin/blog/articles/{id}/visibility",
+            axum::routing::put(handlers::blog::admin_article::change_visibility),
+        )
+        .route(
+            "/admin/blog/articles/{id}/top",
+            axum::routing::put(handlers::blog::admin_article::set_top),
+        )
+        .route(
+            "/admin/blog/articles/{id}/views/reset",
+            post(handlers::blog::admin_article::reset_view_count),
+        )
+        // ---- 分类 ----
+        .route(
+            "/admin/blog/categories",
+            get(handlers::blog::admin_taxonomy::list_categories)
+                .post(handlers::blog::admin_taxonomy::create_category),
+        )
+        .route(
+            "/admin/blog/categories/{id}",
+            axum::routing::put(handlers::blog::admin_taxonomy::update_category)
+                .delete(handlers::blog::admin_taxonomy::delete_category),
+        )
+        .route(
+            "/admin/blog/categories/{id}/delete-preview",
+            get(handlers::blog::admin_taxonomy::preview_category_delete),
+        )
+        // ---- 标签 ----
+        .route(
+            "/admin/blog/tags",
+            get(handlers::blog::admin_taxonomy::list_tags)
+                .post(handlers::blog::admin_taxonomy::create_tag),
+        )
+        .route(
+            "/admin/blog/tags/{id}",
+            axum::routing::put(handlers::blog::admin_taxonomy::update_tag)
+                .delete(handlers::blog::admin_taxonomy::delete_tag),
+        )
+        .route(
+            "/admin/blog/tags/{id}/delete-preview",
+            get(handlers::blog::admin_taxonomy::preview_tag_delete),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::auth::handle,
+        ));
+
+    // 后台文章列表。**必须单独一个 router** ——
+    // `/admin/blog/articles` 与 `/admin/blog/articles/batch` 前缀相同但方法不同，
+    // 放在同一个 router 里 axum 会把它们判成冲突。
+    let blog_admin_list = Router::new()
+        .route(
+            "/admin/blog/articles",
+            get(handlers::blog::admin_article::list_articles),
+        )
+        .route(
+            "/admin/blog/articles",
+            post(handlers::blog::admin_article::create_article),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::auth::handle,
+        ));
+
     Router::new()
         .merge(public)
         .merge(admin)
@@ -155,6 +256,8 @@ pub fn api_router(state: AppState) -> Router {
         .merge(drive_permission_batch)
         .merge(drive_upload)
         .merge(drive_create)
+        .merge(blog_admin)
+        .merge(blog_admin_list)
         .with_state(state.clone())
         // 来源校验挂在整个 `/api` 路由上（契约 §4.1）：
         // 公开的写接口（setup/admin、auth/login）同样要校验，

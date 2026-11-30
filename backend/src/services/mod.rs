@@ -4,6 +4,7 @@
 //! handler 只做参数解析与响应组装。
 
 pub mod auth;
+pub mod blog;
 pub mod config_service;
 pub mod crypto;
 pub mod drive;

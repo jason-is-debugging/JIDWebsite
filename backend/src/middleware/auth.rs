@@ -5,6 +5,7 @@
 
 use axum::extract::{FromRequestParts, Request, State};
 use axum::http::request::Parts;
+use axum::http::HeaderMap;
 use axum::middleware::Next;
 use axum::response::Response;
 
@@ -88,10 +89,12 @@ pub async fn handle(
     Ok(next.run(Request::from_parts(parts, body)).await)
 }
 
-/// 从请求的各个部分里找 token。
-fn extract_token_from_parts(parts: &Parts) -> Option<String> {
-    if let Some(auth) = parts
-        .headers
+/// 从请求头里取 token。
+///
+/// 与 [`extract_token`] 同逻辑，但接受 `HeaderMap` 而不是完整的 `Request` ——
+/// 访客侧的计数逻辑只需要头。
+pub fn extract_token_from_headers(headers: &HeaderMap) -> Option<String> {
+    if let Some(auth) = headers
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
     {
@@ -106,11 +109,15 @@ fn extract_token_from_parts(parts: &Parts) -> Option<String> {
         }
     }
 
-    parts
-        .headers
+    headers
         .get(axum::http::header::COOKIE)
         .and_then(|v| v.to_str().ok())
         .and_then(|cookies| parse_cookie(cookies, SESSION_COOKIE))
+}
+
+/// 从请求的各个部分里找 token。
+fn extract_token_from_parts(parts: &Parts) -> Option<String> {
+    extract_token_from_headers(&parts.headers)
 }
 
 /// 提取当前管理员。handler 里用 `Extension<CurrentAdmin>` 拿。

@@ -80,6 +80,29 @@ pub enum ErrorCode {
     /// 资源不存在或不可见。对不可见资源返回这个码 + 404，不泄露存在性。
     ResourceNotVisible = 30002,
 
+    // ---- 4xxxx 博客模块（阶段三）----
+    /// 文章不存在（后台语义）。
+    ArticleNotFound = 40001,
+    /// 别名已被占用。slug 维度的唯一性冲突。
+    SlugConflict = 40002,
+    /// 分类不存在（后台语义）。
+    CategoryNotFound = 40003,
+    /// 标签不存在（后台语义）。
+    TagNotFound = 40004,
+    /// 文章已被修改，请刷新后重试。乐观并发冲突。
+    ///
+    /// ⚠️ **不能用 `10003` 代替** —— 前端会把参数校验失败当普通表单错误处理，
+    /// 直接丢掉稿子。并发冲突需要专门的前端行为（弹冲突框、保留本地内容）。
+    ContentModified = 40005,
+    /// 分类名称已被占用。名称维度的唯一性冲突，与 slug 冲突是两件事。
+    CategoryNameConflict = 40006,
+    /// 标签名称已被占用。**登记但阶段三不使用** —— 同名标签走警告通道。
+    TagNameConflict = 40007,
+    /// 批量操作的文章数量超出限制。超限明确报错，不截断。
+    BatchTooLarge = 40008,
+    /// 不支持的处理方式（删除分类 / 标签的 strategy 不合法）。
+    InvalidStrategy = 40009,
+
     // ---- 5xxxx 网盘模块 ----
     /// 网盘节点不存在（后台语义）。
     NodeNotFound = 50001,
@@ -134,6 +157,15 @@ impl ErrorCode {
             ErrorCode::AccountLocked => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::Forbidden => StatusCode::FORBIDDEN,
             ErrorCode::ResourceNotVisible => StatusCode::NOT_FOUND,
+            ErrorCode::ArticleNotFound
+            | ErrorCode::CategoryNotFound
+            | ErrorCode::TagNotFound => StatusCode::NOT_FOUND,
+            ErrorCode::SlugConflict
+            | ErrorCode::ContentModified
+            | ErrorCode::CategoryNameConflict
+            | ErrorCode::TagNameConflict => StatusCode::CONFLICT,
+            ErrorCode::BatchTooLarge => StatusCode::BAD_REQUEST,
+            ErrorCode::InvalidStrategy => StatusCode::UNPROCESSABLE_ENTITY,
             ErrorCode::NodeNotFound => StatusCode::NOT_FOUND,
             ErrorCode::PathOutOfRoot => StatusCode::NOT_FOUND,
             ErrorCode::NameConflict => StatusCode::CONFLICT,
@@ -169,6 +201,15 @@ impl ErrorCode {
             ErrorCode::TokenInvalid => "登录凭证无效，请重新登录",
             ErrorCode::Forbidden => "没有权限执行该操作",
             ErrorCode::ResourceNotVisible => "资源不存在或不可见",
+            ErrorCode::ArticleNotFound => "文章不存在",
+            ErrorCode::SlugConflict => "别名已被占用",
+            ErrorCode::CategoryNotFound => "分类不存在",
+            ErrorCode::TagNotFound => "标签不存在",
+            ErrorCode::ContentModified => "文章已被修改，请刷新后重试",
+            ErrorCode::CategoryNameConflict => "分类名称已被占用",
+            ErrorCode::TagNameConflict => "标签名称已被占用",
+            ErrorCode::BatchTooLarge => "批量操作的文章数量超出限制",
+            ErrorCode::InvalidStrategy => "不支持的处理方式",
             ErrorCode::NodeNotFound => "文件或目录不存在",
             ErrorCode::NameConflict => "同级目录下已存在同名文件或目录",
             ErrorCode::PathOutOfRoot => "路径越界",
@@ -413,5 +454,50 @@ mod tests {
         assert_eq!(ErrorCode::AlreadyInitialized.status(), StatusCode::CONFLICT);
         assert_eq!(ErrorCode::NotInitialized.status(), StatusCode::CONFLICT);
         assert_eq!(ErrorCode::UsernameTaken.status(), StatusCode::CONFLICT);
+    }
+
+    #[test]
+    fn content_modified_is_409_not_validation_failed() {
+        // 并发冲突必须是 409 —— 前端要弹冲突框并保留本地内容。
+        // 复用 10003 (422) 会被前端当成普通表单校验失败，稿子就没了。
+        assert_eq!(ErrorCode::ContentModified.status(), StatusCode::CONFLICT);
+        assert_ne!(
+            ErrorCode::ContentModified.status(),
+            ErrorCode::ValidationFailed.status()
+        );
+        assert_ne!(ErrorCode::ContentModified, ErrorCode::ValidationFailed);
+    }
+
+    #[test]
+    fn blog_not_found_codes_are_404() {
+        assert_eq!(ErrorCode::ArticleNotFound.status(), StatusCode::NOT_FOUND);
+        assert_eq!(ErrorCode::CategoryNotFound.status(), StatusCode::NOT_FOUND);
+        assert_eq!(ErrorCode::TagNotFound.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn blog_conflict_codes_are_409() {
+        assert_eq!(ErrorCode::SlugConflict.status(), StatusCode::CONFLICT);
+        assert_eq!(ErrorCode::CategoryNameConflict.status(), StatusCode::CONFLICT);
+        assert_eq!(ErrorCode::TagNameConflict.status(), StatusCode::CONFLICT);
+    }
+
+    #[test]
+    fn category_name_conflict_is_distinct_from_slug_conflict() {
+        // 名字冲突与别名冲突是两件事，文案不同，码也不同
+        assert_ne!(ErrorCode::CategoryNameConflict, ErrorCode::SlugConflict);
+        assert_ne!(
+            ErrorCode::CategoryNameConflict.default_message(),
+            ErrorCode::SlugConflict.default_message()
+        );
+    }
+
+    #[test]
+    fn batch_too_large_is_400_and_invalid_strategy_is_422() {
+        assert_eq!(ErrorCode::BatchTooLarge.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            ErrorCode::InvalidStrategy.status(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
     }
 }

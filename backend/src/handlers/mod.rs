@@ -4,6 +4,7 @@
 //! **权限校验不在这里**，全在 service 层。
 
 pub mod auth;
+pub mod blog;
 pub mod drive;
 pub mod drive_admin;
 pub mod health;

@@ -8,6 +8,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+pub mod blog;
 pub mod drive;
 
 /// 管理员账号 ID。

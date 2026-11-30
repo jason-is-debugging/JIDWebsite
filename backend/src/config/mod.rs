@@ -80,6 +80,17 @@ pub struct Config {
     pub login_lockout_secs: i64,
     /// 失败统计窗口（秒）。
     pub login_window_secs: i64,
+    /// 阅读量去重的盐。
+    ///
+    /// **不硬编码** —— 硬编码的盐等于没有盐。取不到时用会话密钥派生，
+    /// 但优先读独立的环境变量，方便运维单独轮换。
+    pub visitor_salt: String,
+    /// 可信反向代理的 IP 列表。
+    ///
+    /// **只信列表里的代理发来的 `X-Forwarded-For`** ——
+    /// 不采信 → 所有人共享代理 IP，去重完全失效；
+    /// 无脑采信 → 访客可以自己伪造刷量。两个极端都有害，所以要列表。
+    pub trusted_proxies: Vec<String>,
 }
 
 impl Config {
@@ -116,6 +127,10 @@ impl Config {
             login_max_attempts: parse_or("LOGIN_MAX_ATTEMPTS", 5i32)?,
             login_lockout_secs: parse_or("LOGIN_LOCKOUT_SECS", 900i64)?,
             login_window_secs: parse_or("LOGIN_WINDOW_SECS", 900i64)?,
+            visitor_salt: visitor_salt()?,
+            trusted_proxies: parse_trusted_proxies(
+                &env_or("TRUSTED_PROXIES", ""),
+            ),
         })
     }
 
@@ -192,8 +207,7 @@ fn parse_host(host: &str) -> Result<IpAddr, ConfigError> {
     })
 }
 
-fn required(name: &'static str, desc: &'static str) -> Result<String, ConfigError> {
-    match std::env::var(name) {
+fn required(name: &'static str, desc: &'static str) -> Result<String, ConfigError> {    match std::env::var(name) {
         Ok(v) if !v.trim().is_empty() => Ok(v),
         _ => Err(ConfigError::Missing { name, desc }),
     }
@@ -246,6 +260,45 @@ where
         value: value.to_string(),
         reason: e.to_string(),
     })
+}
+
+/// 取阅读量去重的盐。
+///
+/// 优先读独立的 `VISITOR_SALT`；没有就退回 `SESSION_SECRET` —— 同源也行，
+/// 至少不是硬编码。
+fn visitor_salt() -> Result<String, ConfigError> {
+    if let Ok(salt) = std::env::var("VISITOR_SALT") {
+        if !salt.trim().is_empty() {
+            return Ok(salt);
+        }
+    }
+
+    if let Ok(secret) = std::env::var("SESSION_SECRET") {
+        if !secret.trim().is_empty() {
+            return Ok(secret);
+        }
+    }
+
+    // 两条路都没有 → 站点没配密钥。
+    //
+    // **不硬编码常量**（硬编码的盐等于没有盐），但也不因此拒绝启动 ——
+    // 阶段一的部署里没有这个环境变量，直接报错会让存量站点起不来。
+    // 折中：每次启动生成一个随机盐并告警。
+    //
+    // 副作用要清楚：**重启会让所有历史去重记录失效**（哈希全变），
+    // 等于去重窗口重置。持久部署应该显式配 `VISITOR_SALT`。
+    tracing::warn!(
+        "未配置 VISITOR_SALT 或 SESSION_SECRET，本次启动使用随机盐；重启会导致阅读量去重窗口重置"
+    );
+    Ok(uuid::Uuid::new_v4().to_string())
+}
+
+/// 解析可信代理列表。空串 → 空列表（不采信任何代理头）。
+fn parse_trusted_proxies(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
 }
 
 #[cfg(test)]
@@ -322,6 +375,8 @@ mod tests {
             login_max_attempts: 5,
             login_lockout_secs: 900,
             login_window_secs: 900,
+            visitor_salt: "test-salt".to_string(),
+            trusted_proxies: Vec::new(),
         }
     }
 
@@ -447,5 +502,18 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn trusted_proxies_default_to_empty_list() {
+        // 空列表 = 不采信任何代理头 —— 站点直连时这是正确行为
+        assert!(parse_trusted_proxies("").is_empty());
+        assert!(parse_trusted_proxies("   ").is_empty());
+    }
+
+    #[test]
+    fn trusted_proxies_splits_and_trims() {
+        let list = parse_trusted_proxies(" 10.0.0.1 , 192.168.1.1 ");
+        assert_eq!(list, vec!["10.0.0.1".to_string(), "192.168.1.1".to_string()]);
     }
 }

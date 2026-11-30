@@ -29,6 +29,13 @@ pub use drive::{
     DriveNodeWithPermission, NewDriveNode, PermissionResolution, SqlxDriveRepository, SubtreeStats,
 };
 
+pub mod blog;
+
+pub use blog::{
+    AdminArticleListQuery, ArticleListQuery, NewArticle, NewCategory, NewTag, SearchQuery,
+    SqlxBlogRepository, UpdateArticle, UpdateCategory, UpdateTag, VisibilityCounts,
+};
+
 /// 从任意一行取字符串字段。
 pub(super) fn row_string(row: &SqliteRow, col: &str) -> AppResult<String> {
     row.try_get::<String, _>(col)

@@ -1,0 +1,16 @@
+-- FTS5 全文索引 —— **本迁移不执行任何 SQL**。
+--
+-- ⚠️ 虚拟表与触发器在**应用启动时**创建，不在迁移里。
+--    理由（数据模型 §5.5.2 / 冲突记录 B-66）：
+--    sqlx 的 migrator 遇一个失败迁移会卡住整个迁移状态 —— FTS5 是
+--    SQLite 的可选编译期扩展，一旦某台机器的 SQLite 没启用它，
+--    迁移就会永久失败，需要手工改 _sqlx_migrations 表才能恢复。
+--    这是生产事故级别的坑，不值得为"索引建在迁移里"冒这个险。
+--
+-- 启动时的实际流程见 src/services/blog/fts.rs：
+--    1. pragma_module_list 探测 FTS5 是否可用
+--    2. 可用时 CREATE VIRTUAL TABLE IF NOT EXISTS + 三个触发器 + rebuild
+--    3. 标志存进 AppState，搜索时按标志走 FTS5 或 LIKE
+--
+-- 保留这个空迁移是为了记录"阶段三引入了 FTS5 能力"这一变更历史。
+-- 空的 up.sql 在 sqlx 里是合法的（执行 0 条语句，标记为成功）。

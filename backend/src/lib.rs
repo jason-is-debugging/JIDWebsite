@@ -181,6 +181,19 @@ pub async fn serve(config: Config) -> Result<(), AppError> {
     // 准备网盘存储根 —— 详见 [`prepare_drive_storage`]。
     prepare_drive_storage(&state).await?;
 
+    // 建 FTS5 全文索引。
+    //
+    // ⚠️ **在启动时做，不在迁移里**（数据模型 §5.5.2 / 冲突记录 B-66）——
+    // sqlx 的 migrator 遇一个失败迁移会卡住整个迁移状态，
+    // 而 FTS5 是 SQLite 的可选编译期扩展。
+    //
+    // 失败不阻断启动 —— 降级到 LIKE 模式后搜索照样能用。
+    if crate::services::blog::fts::setup(&pool).await {
+        tracing::info!("博客搜索已启用 FTS5 全文索引");
+    } else {
+        tracing::warn!("博客搜索使用 LIKE 模糊匹配模式");
+    }
+
     // 清理素材上传留下的半截临时文件。
     //
     // 上传中途进程被杀（SIGKILL / 断电）时 RAII 守卫不会执行，
@@ -197,10 +210,17 @@ pub async fn serve(config: Config) -> Result<(), AppError> {
 
     tracing::info!(addr = %addr, "JID Website 后端已启动");
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .map_err(|e| AppError::Internal(format!("服务运行失败：{e}")))
+    // `ConnectInfo` —— 让 handler 能拿到对端 IP。
+    //
+    // 阅读量去重要用 IP 作为因子之一（数据模型 §2.5.2），
+    // 拿不到 IP 时代理层会退化成"所有人共享代理 IP"，去重完全失效。
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+    .map_err(|e| AppError::Internal(format!("服务运行失败：{e}")))
 }
 
 /// 准备网盘存储根。

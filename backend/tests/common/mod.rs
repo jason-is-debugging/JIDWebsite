@@ -66,6 +66,16 @@ pub async fn create_test_app() -> TestApp {
     jid_backend::db::migrate::run_migrations(&pool)
         .await
         .expect("迁移应当成功");
+
+    // 建 FTS5 全文索引。
+    //
+    // ⚠️ **必须在 `AppState::new` 之前** —— `AppState::new` 会探测一次
+    //    FTS5 是否可用，把结果存进 service。索引没建好时探测仍然成功
+    //    （FTS5 是 SQLite 的编译期能力，与表在不在无关），
+    //    但建索引失败会让检索查 `article_fts` 时报错。
+    jid_backend::services::blog::fts::setup(&pool)
+        .await;
+
     let state = AppState::new(pool.clone(), config.clone());
     let router = jid_backend::build_router(&config, state);
 
@@ -963,4 +973,346 @@ pub async fn set_drive_permission_in_db(app: &TestApp, id: i64, permission: &str
         .execute(&pool)
         .await
         .expect("更新权限应当成功");
+}
+
+// ---- 博客测试夹具 ----
+
+/// 博客测试用的文章数据。
+///
+/// 直接写库（不走接口）—— 这样才能造出"草稿 + 私有 + 公开"混合的组合，
+/// 用来验证明细接口对访客的可见性过滤。
+pub struct SeedArticle {
+    pub id: i64,
+    pub title: &'static str,
+    pub slug: &'static str,
+    pub summary: &'static str,
+    pub content_md: &'static str,
+    pub category_id: Option<i64>,
+    pub visibility: &'static str,
+    pub is_top: bool,
+    pub view_count: i64,
+    /// 发布时间。`None` = 还没公开过。
+    pub published_at: Option<&'static str>,
+    pub revision: i64,
+}
+
+impl SeedArticle {
+    pub const fn new(
+        id: i64,
+        title: &'static str,
+        slug: &'static str,
+        visibility: &'static str,
+    ) -> Self {
+        Self {
+            id,
+            title,
+            slug,
+            summary: "摘要",
+            content_md: "# 正文\n\n这是文章正文。",
+            category_id: None,
+            visibility,
+            is_top: false,
+            view_count: 0,
+            published_at: Some("2026-11-20T09:30:00Z"),
+            revision: 1,
+        }
+    }
+
+    pub const fn with(mut self, category_id: i64) -> Self {
+        self.category_id = Some(category_id);
+        self
+    }
+
+    pub const fn with_top(mut self) -> Self {
+        self.is_top = true;
+        self
+    }
+
+    pub const fn with_views(mut self, count: i64) -> Self {
+        self.view_count = count;
+        self
+    }
+
+    pub const fn with_published_at(mut self, at: Option<&'static str>) -> Self {
+        self.published_at = at;
+        self
+    }
+
+    pub const fn with_content(mut self, content: &'static str) -> Self {
+        self.content_md = content;
+        self
+    }
+
+    pub const fn with_summary(mut self, summary: &'static str) -> Self {
+        self.summary = summary;
+        self
+    }
+}
+
+/// 在测试库里写入一批文章。
+pub async fn seed_articles(app: &TestApp, articles: &[SeedArticle]) {
+    let pool = pool_of(app);
+
+    for a in articles {
+        sqlx::query(
+            "INSERT OR REPLACE INTO article
+             (id, title, slug, summary, content_md, cover_node_id, cover_url, category_id,
+              visibility, is_top, view_count, published_at, source, revision, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, 'editor', ?, '2026-11-19T14:02:00Z', '2026-11-20T09:30:00Z')",
+        )
+        .bind(a.id)
+        .bind(a.title)
+        .bind(a.slug)
+        .bind(a.summary)
+        .bind(a.content_md)
+        .bind(a.category_id)
+        .bind(a.visibility)
+        .bind(if a.is_top { 1i64 } else { 0i64 })
+        .bind(a.view_count)
+        .bind(a.published_at)
+        .bind(a.revision)
+        .execute(&pool)
+        .await
+        .expect("插入测试文章应当成功");
+    }
+}
+
+/// 写入一个分类。
+pub async fn seed_category(app: &TestApp, id: i64, name: &str, slug: &str, sort_order: i32) {
+    let pool = pool_of(app);
+
+    sqlx::query(
+        "INSERT OR REPLACE INTO category
+         (id, name, slug, description, sort_order, cover_node_id, created_at, updated_at)
+         VALUES (?, ?, ?, NULL, ?, NULL, '2026-11-19T00:00:00Z', '2026-11-19T00:00:00Z')",
+    )
+    .bind(id)
+    .bind(name)
+    .bind(slug)
+    .bind(sort_order)
+    .execute(&pool)
+    .await
+    .expect("插入测试分类应当成功");
+}
+
+/// 写入一个标签。
+pub async fn seed_tag(app: &TestApp, id: i64, name: &str, slug: &str) {
+    let pool = pool_of(app);
+
+    sqlx::query(
+        "INSERT OR REPLACE INTO tag (id, name, slug, color, created_at, updated_at)
+         VALUES (?, ?, ?, 'default', '2026-11-19T00:00:00Z', '2026-11-19T00:00:00Z')",
+    )
+    .bind(id)
+    .bind(name)
+    .bind(slug)
+    .execute(&pool)
+    .await
+    .expect("插入测试标签应当成功");
+}
+
+/// 绑定文章与标签。
+pub async fn bind_article_tag(app: &TestApp, article_id: i64, tag_id: i64) {
+    let pool = pool_of(app);
+
+    sqlx::query("INSERT OR IGNORE INTO article_tag (post_id, tag_id) VALUES (?, ?)")
+        .bind(article_id)
+        .bind(tag_id)
+        .execute(&pool)
+        .await
+        .expect("绑定标签应当成功");
+}
+
+/// 查库里某篇文章的可见性。
+pub async fn article_visibility(app: &TestApp, id: i64) -> String {
+    let row = sqlx::query("SELECT visibility FROM article WHERE id = ?")
+        .bind(id)
+        .fetch_one(&pool_of(app))
+        .await
+        .expect("查询应当成功");
+
+    row.get::<String, _>("visibility")
+}
+
+/// 查库里某篇文章的版本号。
+pub async fn article_revision(app: &TestApp, id: i64) -> i64 {
+    let row = sqlx::query("SELECT revision FROM article WHERE id = ?")
+        .bind(id)
+        .fetch_one(&pool_of(app))
+        .await
+        .expect("查询应当成功");
+
+    row.get::<i64, _>("revision")
+}
+
+/// 查库里某篇文章的发布时间。
+pub async fn article_published_at(app: &TestApp, id: i64) -> Option<String> {
+    let row = sqlx::query("SELECT published_at FROM article WHERE id = ?")
+        .bind(id)
+        .fetch_one(&pool_of(app))
+        .await
+        .expect("查询应当成功");
+
+    row.get::<Option<String>, _>("published_at")
+}
+
+/// 查库里某篇文章的分类。
+pub async fn article_category_id(app: &TestApp, id: i64) -> Option<i64> {
+    let row = sqlx::query("SELECT category_id FROM article WHERE id = ?")
+        .bind(id)
+        .fetch_one(&pool_of(app))
+        .await
+        .expect("查询应当成功");
+
+    row.get::<Option<i64>, _>("category_id")
+}
+
+/// 查库里某篇文章的阅读量。
+pub async fn article_view_count(app: &TestApp, id: i64) -> i64 {
+    let row = sqlx::query("SELECT view_count FROM article WHERE id = ?")
+        .bind(id)
+        .fetch_one(&pool_of(app))
+        .await
+        .expect("查询应当成功");
+
+    row.get::<i64, _>("view_count")
+}
+
+/// 查库里某篇文章绑定的标签 ID 列表。
+pub async fn article_tag_ids(app: &TestApp, id: i64) -> Vec<i64> {
+    let rows = sqlx::query("SELECT tag_id FROM article_tag WHERE post_id = ? ORDER BY tag_id")
+        .bind(id)
+        .fetch_all(&pool_of(app))
+        .await
+        .expect("查询应当成功");
+
+    rows.iter().map(|r| r.get::<i64, _>("tag_id")).collect()
+}
+
+/// 查库里某篇文章的封面节点 ID。
+pub async fn article_cover_node_id(app: &TestApp, id: i64) -> Option<i64> {
+    let row = sqlx::query("SELECT cover_node_id FROM article WHERE id = ?")
+        .bind(id)
+        .fetch_one(&pool_of(app))
+        .await
+        .expect("查询应当成功");
+
+    row.get::<Option<i64>, _>("cover_node_id")
+}
+
+/// 查库里的文章数。
+pub async fn count_articles(app: &TestApp) -> i64 {
+    let row = sqlx::query("SELECT COUNT(*) AS c FROM article")
+        .fetch_one(&pool_of(app))
+        .await
+        .expect("查询应当成功");
+
+    row.get::<i64, _>("c")
+}
+
+/// 查库里的分类数。
+pub async fn count_categories(app: &TestApp) -> i64 {
+    let row = sqlx::query("SELECT COUNT(*) AS c FROM category")
+        .fetch_one(&pool_of(app))
+        .await
+        .expect("查询应当成功");
+
+    row.get::<i64, _>("c")
+}
+
+/// 查库里的标签数。
+pub async fn count_tags(app: &TestApp) -> i64 {
+    let row = sqlx::query("SELECT COUNT(*) AS c FROM tag")
+        .fetch_one(&pool_of(app))
+        .await
+        .expect("查询应当成功");
+
+    row.get::<i64, _>("c")
+}
+
+/// 查库里某篇文章的别名。
+pub async fn article_slug(app: &TestApp, id: i64) -> String {
+    let row = sqlx::query("SELECT slug FROM article WHERE id = ?")
+        .bind(id)
+        .fetch_one(&pool_of(app))
+        .await
+        .expect("查询应当成功");
+
+    row.get::<String, _>("slug")
+}
+
+// ---- 博客测试用的带认证请求助手 ----
+//
+// 命名与已有的 `*_with_token` 保持一致，但更短 ——
+// 博客测试文件里要写很多带认证的请求，短名字读起来更清楚。
+
+/// 带 Bearer token 的 GET 请求。`auth_get` 的别名。
+pub async fn auth_get(app: &TestApp, token: &str, path: &str) -> TestResponse {
+    get_with_token(app, path, token).await
+}
+
+/// 带 Bearer token 的 POST 请求（带 JSON 体）。
+pub async fn auth_post_json(
+    app: &TestApp,
+    token: &str,
+    path: &str,
+    body: Value,
+) -> TestResponse {
+    post_json_with_token(app, path, &body, Some(token)).await
+}
+
+/// 带 Bearer token 的 POST 请求（无请求体）。
+pub async fn auth_post(app: &TestApp, token: &str, path: &str) -> TestResponse {
+    post_with_token(app, path, token).await
+}
+
+/// 带 Bearer token 的 PUT 请求（带 JSON 体）。
+pub async fn auth_put_json(
+    app: &TestApp,
+    token: &str,
+    path: &str,
+    body: Value,
+) -> TestResponse {
+    put_with_token(app, path, token, &body).await
+}
+
+/// 带 Bearer token 的 DELETE 请求。
+pub async fn auth_delete(app: &TestApp, token: &str, path: &str) -> TestResponse {
+    delete_with_token(app, path, token).await
+}
+
+/// 不带认证的 DELETE 请求。
+///
+/// token 传空串即不带 `Authorization` 头 —— 用来验权限。
+pub async fn delete(app: &TestApp, token: &str, path: &str) -> TestResponse {
+    delete_with_token(app, path, token).await
+}
+
+/// 不带认证的 PUT 请求（带 JSON 体）。
+///
+/// 用来验权限 —— 走 CSRF 中间件但不带 `Authorization` 头。
+pub async fn put_json_no_token(app: &TestApp, path: &str, body: &Value) -> TestResponse {
+    put_json(app, path, body).await
+}
+
+/// 带访客去重 cookie 的 GET 请求。
+///
+/// 用来验证阅读量去重 —— 不同 cookie 应当算成不同访客。
+///
+/// ⚠️ **cookie 名是 `post_view`** —— 与 service 层读的名字一致。
+pub async fn get_with_visitor_cookie(
+    app: &TestApp,
+    path: &str,
+    cookie_value: &str,
+) -> TestResponse {
+    let request = Request::builder()
+        .method("GET")
+        .uri(path)
+        .header("host", "localhost")
+        .header("origin", TEST_ORIGIN)
+        .header("cookie", format!("post_view={cookie_value}"))
+        .body(Body::empty())
+        .expect("请求应当能构造");
+
+    send(app, request).await
 }
