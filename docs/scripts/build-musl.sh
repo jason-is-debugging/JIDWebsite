@@ -65,11 +65,16 @@ cd "$BACKEND"
 # 是纯 musl 静态二进制，扔到 glibc 的 Debian 上也能跑。
 cargo build --release \
   --target x86_64-unknown-linux-musl \
+  --bin jid-backend --bin reset-admin \
   --config "target.x86_64-unknown-linux-musl.linker=\"$SCRIPTS/zig-cc\"" \
   --config "target.x86_64-unknown-linux-musl.rustflags=[\"-C\",\"link-self-contained=no\",\"-C\",\"target-feature=+crt-static\"]"
 
 BIN="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/jid-backend"
+RESET_BIN="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/reset-admin"
 [ -f "$BIN" ] || { echo "产物不存在：$BIN"; exit 1; }
+# ⚠️ reset-admin 必须与 jid-backend 同版本 ——
+#    旧工具对着已升级的库会报「migration was previously applied but is missing」。
+[ -f "$RESET_BIN" ] || { echo "产物不存在：$RESET_BIN"; exit 1; }
 
 # ---------------------------------------------------------------------------
 log "验证静态链接"

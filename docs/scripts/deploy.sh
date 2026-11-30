@@ -53,31 +53,19 @@ ssh_r "set -e
 # ---------------------------------------------------------------------------
 log "2/8 交叉编译后端（musl 静态）"
 # ---------------------------------------------------------------------------
-cd "$ROOT/backend"
-export CARGO_HOME="${CARGO_HOME:-$ROOT/.cargo-home}"
-export CARGO_TARGET_DIR="$ROOT/backend/target-musl"
-export PATH="$CARGO_HOME/bin:$HOME/zig:$PATH"
-# ⚠️ RUSTUP_HOME 必须显式指向真实 toolchain 所在处 ——
-#    .cargo-home/bin/ 里的 cargo/rustc 都是指向 rustup 的软链，
-#    而 toolchain 装在 ~/.rustup 下。
-#    不设这个变量时 rustup 找不到 toolchain，musl target 用不上。
-export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+# ⚠️ 复用 build-musl.sh，**不要在这里另写一套 cargo build**。
+#
+# 之前这里是复制粘贴的，结果两边漂移了：deploy.sh 少设了
+# CC_x86_64_unknown_linux_musl / CXX_... / AR_... 这三个环境变量，
+# cc-rs 找不到 x86_64-linux-musl-gcc 就报
+# 「failed to find tool "x86_64-linux-musl-gcc"」。
+# 之所以一直没暴露，是因为 Cargo 复用了 build-musl.sh 编出的旧产物，
+# 源码一改要重编，漂移就显形了。
+#
+# 交叉编译的**全部**环境变量与参数都收敛在 build-musl.sh 一处。
+"$ROOT/docs/scripts/build-musl.sh"
 
-# ⚠️ musl 静态链接必须显式指定 linker 与 rustflags ——
-#    跟 build-musl.sh 完全一致，不要另起一套写法。
-#
-# - linker 用 zig-cc（wrapper 会把 target 固定成 musl）
-# - link-self-contained=no：不让 rustc 塞自己那套较老的 musl sysroot，
-#   它缺 pread64 / lstat64 等 SQLite 需要的符号，改由 zig 提供整套 musl
-# - target-feature=+crt-static：走静态链接路径，产出不依赖任何 .so
-#
-# 显式指定两个 bin —— reset-admin 必须与 jid-backend 同版本，
-# 否则旧工具会因为不认识新迁移而启动失败
-cargo build --release \
-  --target x86_64-unknown-linux-musl \
-  --bin jid-backend --bin reset-admin \
-  --config "target.x86_64-unknown-linux-musl.linker=\"$ROOT/docs/scripts/zig-cc\"" \
-  --config "target.x86_64-unknown-linux-musl.rustflags=[\"-C\",\"link-self-contained=no\",\"-C\",\"target-feature=+crt-static\"]"
+export CARGO_TARGET_DIR="$ROOT/backend/target-musl"
 BIN="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/jid-backend"
 RESET_BIN="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/reset-admin"
 [ -f "$BIN" ] || die "编译产物不存在"
