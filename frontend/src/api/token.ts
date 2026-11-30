@@ -103,7 +103,16 @@ function parseFieldErrors(raw: unknown): ApiFieldError[] | undefined {
     if (typeof item !== 'object' || item === null) continue
     const candidate = item as Partial<ApiFieldError>
     if (typeof candidate.field !== 'string' || typeof candidate.message !== 'string') continue
-    result.push({ field: candidate.field, message: candidate.message })
+    // 版本号只在后端给了数字时才带上 —— 不能把 undefined 当 0，
+    // 「用我的覆盖」会拿 0 去重发，那等于把文章版本重置了。
+    const parsed: ApiFieldError = { field: candidate.field, message: candidate.message }
+    if (typeof candidate.expected_revision === 'number') {
+      parsed.expected_revision = candidate.expected_revision
+    }
+    if (typeof candidate.current_revision === 'number') {
+      parsed.current_revision = candidate.current_revision
+    }
+    result.push(parsed)
   }
   // 解析出来是空数组时视为"没有字段级信息"，返回 undefined 与契约的"整个字段不出现"一致
   return result.length > 0 ? result : undefined

@@ -44,6 +44,12 @@ pub struct ApiErrorResponse {
     pub data: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// 字段级错误数组 —— 契约 §1.2.1
+    ///
+    /// 没有字段级信息时**整个字段不出现**（不是空数组）——
+    /// 前端的 `parseFieldErrors` 靠这个区分「没有字段级定位」与「有」。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub errors: Option<Vec<crate::error::FieldError>>,
 }
 
 #[cfg(test)]
@@ -69,12 +75,15 @@ mod tests {
             message: "请先登录".to_string(),
             data: None,
             request_id: Some("abc-123".to_string()),
+            errors: None,
         };
         let json = serde_json::to_value(&resp).unwrap();
 
         assert_eq!(json["code"], 20001);
         assert_eq!(json["data"], serde_json::Value::Null);
         assert_eq!(json["request_id"], "abc-123");
+        // 没有字段级信息时整个 errors 字段不出现 —— 不是空数组
+        assert!(json.get("errors").is_none());
     }
 
     #[test]
@@ -84,9 +93,34 @@ mod tests {
             message: "缺少必要参数".to_string(),
             data: None,
             request_id: None,
+            errors: None,
         };
         let json = serde_json::to_value(&resp).unwrap();
 
         assert!(json.get("request_id").is_none());
+        assert!(json.get("errors").is_none());
+    }
+
+    #[test]
+    fn error_response_carries_revision_conflict_details() {
+        // 乐观并发冲突的版本号必须是结构化字段 ——
+        // 前端要拿 current_revision 实现「用我的覆盖」，从中文文案里解析数字不可靠。
+        let resp = ApiErrorResponse {
+            code: 40005,
+            message: "文章已被修改，请刷新后重试".to_string(),
+            data: None,
+            request_id: Some("abc-123".to_string()),
+            errors: Some(vec![crate::error::FieldError {
+                field: "revision".to_string(),
+                message: "文章已被修改，请刷新后重试".to_string(),
+                expected_revision: Some(7),
+                current_revision: Some(9),
+            }]),
+        };
+        let json = serde_json::to_value(&resp).unwrap();
+
+        assert_eq!(json["errors"][0]["field"], "revision");
+        assert_eq!(json["errors"][0]["expected_revision"], 7);
+        assert_eq!(json["errors"][0]["current_revision"], 9);
     }
 }

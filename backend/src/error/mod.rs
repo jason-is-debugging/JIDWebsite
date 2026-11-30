@@ -233,6 +233,17 @@ impl ErrorCode {
 pub enum AppError {
     /// 带明确错误码与文案的业务错误。
     Business { code: ErrorCode, message: String },
+    /// 带字段级细节的业务错误。
+    ///
+    /// 阶段三的乐观并发冲突用它 —— 版本号必须是**结构化字段**，
+    /// 不能塞进 message 文本：前端要拿 `current_revision` 实现
+    /// 「用我的覆盖」（带上最新版本号重发 PUT），从中文文案里解析数字
+    /// 是不可靠的（文案一改就崩）。
+    BusinessWithFields {
+        code: ErrorCode,
+        message: String,
+        fields: Vec<FieldError>,
+    },
     /// 数据库写锁冲突（`SQLITE_BUSY` / `SQLITE_LOCKED`）。
     ///
     /// 单独拆出来是因为它跟"连不上数据库"是两回事：
@@ -244,6 +255,21 @@ pub enum AppError {
     Database(sqlx::Error),
     /// 未预期的内部错误。
     Internal(String),
+}
+
+/// 字段级错误细节 —— 对应契约 §1.2.1 的 `errors[]` 数组。
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct FieldError {
+    /// 字段路径，如 `revision`。
+    pub field: String,
+    /// 该字段的中文提示。
+    pub message: String,
+    /// 乐观并发冲突时**前端带的**版本号。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_revision: Option<i64>,
+    /// 乐观并发冲突时**库里当前的**版本号。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current_revision: Option<i64>,
 }
 
 impl AppError {
@@ -263,10 +289,20 @@ impl AppError {
         }
     }
 
+    /// 构造带字段级细节的业务错误。
+    pub fn business_with_fields(code: ErrorCode, message: impl Into<String>, fields: Vec<FieldError>) -> Self {
+        AppError::BusinessWithFields {
+            code,
+            message: message.into(),
+            fields,
+        }
+    }
+
     /// 取错误码。
     pub fn code(&self) -> ErrorCode {
         match self {
             AppError::Business { code, .. } => *code,
+            AppError::BusinessWithFields { code, .. } => *code,
             AppError::DatabaseBusy(_) => ErrorCode::RateLimited,
             AppError::Database(_) => ErrorCode::DatabaseUnavailable,
             AppError::Internal(_) => ErrorCode::InternalError,
@@ -277,11 +313,20 @@ impl AppError {
     pub fn public_message(&self) -> String {
         match self {
             AppError::Business { message, .. } => message.clone(),
+            AppError::BusinessWithFields { message, .. } => message.clone(),
             // 写锁冲突用专门的文案：前端靠"重试"两个字提示用户再点一次，
             // 运维靠"数据库繁忙"知道这不是连接故障。
             AppError::DatabaseBusy(_) => "数据库繁忙，请稍后重试".to_string(),
             AppError::Database(_) => ErrorCode::DatabaseUnavailable.default_message().to_string(),
             AppError::Internal(_) => ErrorCode::InternalError.default_message().to_string(),
+        }
+    }
+
+    /// 字段级错误列表。没有就是空。
+    pub fn field_errors(&self) -> &[FieldError] {
+        match self {
+            AppError::BusinessWithFields { fields, .. } => fields,
+            _ => &[],
         }
     }
 }
@@ -290,6 +335,7 @@ impl std::fmt::Display for AppError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             AppError::Business { message, .. } => write!(f, "{message}"),
+            AppError::BusinessWithFields { message, .. } => write!(f, "{message}"),
             AppError::DatabaseBusy(e) => write!(f, "数据库繁忙（写锁冲突）：{e}"),
             AppError::Database(e) => write!(f, "数据库错误：{e}"),
             AppError::Internal(m) => write!(f, "内部错误：{m}"),
@@ -335,11 +381,19 @@ impl IntoResponse for AppError {
             tracing::warn!(error = %self, "数据库写锁冲突，建议重试");
         }
 
+        let fields = self.field_errors();
         let body = ApiErrorResponse {
             code: code as i32,
             message: self.public_message(),
             data: None,
             request_id: current_request_id(),
+            // 没有字段级信息时**整个字段不出现**，不是空数组 ——
+            // 前端靠这个区分「没有字段级定位」与「有」。
+            errors: if fields.is_empty() {
+                None
+            } else {
+                Some(fields.to_vec())
+            },
         };
 
         (status, axum::Json(body)).into_response()

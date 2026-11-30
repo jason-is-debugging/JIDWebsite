@@ -181,10 +181,21 @@ pub(crate) fn tag_name_warning(name: &str) -> String {
 ///
 /// **必须用 `40005` 而不是 `10003`** —— 前端会把 `10003` 当普通表单校验失败处理，
 /// 直接丢掉稿子。并发冲突需要专门的前端行为（弹冲突框、保留本地内容）。
+///
+/// ⚠️ 版本号必须走**结构化字段**（`errors[].expected_revision` /
+///    `errors[].current_revision`），不能只塞进 message 文本 ——
+///    前端要拿 `current_revision` 实现「用我的覆盖」（带上最新版本号重发 PUT），
+///    从中文文案里解析数字不可靠，文案一改就崩。
 pub(crate) fn content_modified(expected: i64, current: i64) -> AppError {
-    AppError::business_with(
+    AppError::business_with_fields(
         ErrorCode::ContentModified,
         format!("文章已被修改（你的版本 {expected}，当前版本 {current}），请刷新后重试"),
+        vec![crate::error::FieldError {
+            field: "revision".to_string(),
+            message: "文章已被修改，请刷新后重试".to_string(),
+            expected_revision: Some(expected),
+            current_revision: Some(current),
+        }],
     )
 }
 

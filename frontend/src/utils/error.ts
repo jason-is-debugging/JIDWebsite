@@ -32,18 +32,37 @@ const CODE_MESSAGES: Record<number, string> = {
   [ApiCode.ALREADY_INITIALIZED]: '站点已完成初始化，无法重复执行',
   [ApiCode.NOT_INITIALIZED]: '站点尚未初始化，请先完成初始化',
   [ApiCode.USERNAME_TAKEN]: '该用户名已被占用，请换一个',
+
+  // 博客（阶段三）
+  [ApiCode.CONTENT_MODIFIED]: '文章已被修改，请刷新后重试',
+  [ApiCode.TAXONOMY_NAME_CONFLICT]: '已存在同名条目',
+  [ApiCode.BATCH_LIMIT_EXCEEDED]: '批量操作的数量超出上限',
+  [ApiCode.INVALID_DELETE_STRATEGY]: '删除方式不合法',
 }
 
 /**
  * 契约兼容别名
- * backend-lead 的 §3.3.2 / §3.4.1 / §八.4 里出现过 60005 与 40005，
- * 但 §1.6 码表里并不存在这两个码。这里做别名映射，
- * 无论后端最终改哪边前端都能跑
+ *
+ * ⚠️ **2026-11-30 删除 `40005` 别名** —— 阶段三正式占用了这个码。
+ *
+ * 背景：早期阶段一的契约文档（backend-lead §3.3.2 / §3.4.1 / §八.4）
+ * 里出现过 `60005` 与 `40005` 两个码，但 §1.6 码表里并不存在它们。
+ * 为了「无论后端最终改哪边前端都能跑」，当时做了别名映射。
+ *
+ * 现在后端已**实际实现**这两个码（`src/error/mod.rs`）：
+ *   ALREADY_INITIALIZED = 70001
+ *   USERNAME_TAKEN      = 70003
+ * 从来不返回 60005 / 40005 —— 别名是死代码。
+ *
+ * 而阶段三把 `40005` 定为 `CONTENT_MODIFIED`（乐观并发冲突）。
+ * 别名不删的后果很严重：
+ *   ① 并发冲突的兜底文案显示成「该用户名已被占用，请换一个」
+ *   ② **按 code 分支的冲突处理逻辑永远走不到** —— normalizeCode()
+ *      把 40005 改写成 70003，=== 40005 的判断恒为 false
+ *
+ * `60005` 也一并删除 —— 后端同样不返回它。
  */
-const CODE_ALIASES: Record<number, number> = {
-  60005: ApiCode.ALREADY_INITIALIZED,
-  40005: ApiCode.USERNAME_TAKEN,
-}
+const CODE_ALIASES: Record<number, number> = {}
 
 /** 取错误码对应的兜底文案 */
 export function messageForCode(code: number): string {

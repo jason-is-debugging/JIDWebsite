@@ -498,6 +498,27 @@ async fn admin_update_article_with_stale_revision_returns_409_content_modified()
         10003,
         "绝不能复用 10003 —— 前端会当普通表单校验失败丢掉稿子"
     );
+
+    // ⚠️ 版本号必须是**结构化字段**，不能只塞进 message 文本 ——
+    // 前端要拿 current_revision 实现「用我的覆盖」（带上最新版本号重发 PUT），
+    // 从中文文案里解析数字不可靠，文案一改就崩。
+    let errors = resp
+        .body
+        .get("errors")
+        .and_then(|v| v.as_array())
+        .expect("冲突响应必须带 errors 数组");
+    let first = errors.first().expect("errors 不能是空数组");
+    assert_eq!(first.get("field").and_then(|v| v.as_str()), Some("revision"));
+    assert_eq!(
+        first.get("expected_revision").and_then(|v| v.as_i64()),
+        Some(99),
+        "expected_revision 必须是前端带的版本号"
+    );
+    assert_eq!(
+        first.get("current_revision").and_then(|v| v.as_i64()),
+        Some(1),
+        "current_revision 必须是库里的当前版本号"
+    );
 }
 
 #[tokio::test]

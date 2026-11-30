@@ -47,6 +47,23 @@ export enum ApiCode {
   ALREADY_INITIALIZED = 70001,
   NOT_INITIALIZED = 70002,
   USERNAME_TAKEN = 70003,
+
+  // 4xxxx 博客（阶段三契约 §1.4）
+  /**
+   * 乐观并发冲突 —— 文章已被他人修改
+   *
+   * ⚠️ 这个码**曾经**被 `utils/error.ts` 的别名映射到 `USERNAME_TAKEN`，
+   *    导致按 code 分支的冲突处理永远走不到。2026-11-30 已删除该别名。
+   */
+  CONTENT_MODIFIED = 40005,
+  /** 分类 / 标签**名称**冲突（与 slug 冲突是两件事） */
+  TAXONOMY_NAME_CONFLICT = 40006,
+  /** 同名标签 —— 警告不是错误，这个码登记但不使用 */
+  TAG_NAME_DUPLICATE = 40007,
+  /** 批量操作超出上限 */
+  BATCH_LIMIT_EXCEEDED = 40008,
+  /** 删除策略非法 */
+  INVALID_DELETE_STRATEGY = 40009,
 }
 
 /** 后端统一响应包装 —— 契约 §1.2 */
@@ -72,6 +89,20 @@ export interface ApiFieldError {
   /** 后端原始点号路径，原样透传 */
   field: string
   message: string
+  /**
+   * 乐观并发冲突时，**前端带的**版本号（阶段三契约 §4.5）
+   *
+   * ⚠️ 只在 `40005 CONTENT_MODIFIED` 时出现。
+   *    契约要求后端把它放进结构化字段而不是塞进 message 文本 ——
+   *    前端要拿它实现「用我的覆盖」（带上最新的 current_revision 重发）。
+   */
+  expected_revision?: number
+  /**
+   * 乐观并发冲突时，**库里当前的**版本号（阶段三契约 §4.5）
+   *
+   * 「用我的覆盖」的实现在前端侧：把 revision 改成这个值重发一次 PUT。
+   */
+  current_revision?: number
 }
 
 /** 分页请求参数 —— 契约 §1.4；前端类型用 camelCase，api/ 层转回 snake_case */
