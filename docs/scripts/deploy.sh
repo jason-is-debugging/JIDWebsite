@@ -68,8 +68,10 @@ log "2/8 交叉编译后端（musl 静态）"
 export CARGO_TARGET_DIR="$ROOT/backend/target-musl"
 BIN="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/jid-backend"
 RESET_BIN="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/reset-admin"
+INSPECT_BIN="$CARGO_TARGET_DIR/x86_64-unknown-linux-musl/release/jid-inspect"
 [ -f "$BIN" ] || die "编译产物不存在"
 [ -f "$RESET_BIN" ] || die "reset-admin 编译产物不存在"
+[ -f "$INSPECT_BIN" ] || die "jid-inspect 编译产物不存在"
 
 # ⚠️ 静态链接的判据是「**没有 NEEDED 条目**」，不是 file 输出里的 static-pie。
 #    static-pie 说的是「静态链接的 PIE 可执行文件」——
@@ -98,6 +100,7 @@ rsync_r "$BIN" "root@${SERVER}:${REMOTE}/bin/jid-backend"
 # reset-admin 必须无条件同步 —— 它带自己的迁移版本，
 # 旧版本对着已升级的库会报「migration was previously applied but is missing」
 rsync_r "$RESET_BIN" "root@${SERVER}:${REMOTE}/bin/reset-admin"
+rsync_r "$INSPECT_BIN" "root@${SERVER}:${REMOTE}/bin/jid-inspect"
 rsync_r --delete "$ROOT/frontend/dist/" "root@${SERVER}:${REMOTE}/dist/"
 ok "产物已上传"
 
@@ -175,6 +178,23 @@ server {
 
     # API 反代 —— 必须保留 Origin/Referer（后端 CSRF 校验依赖这两个头）
     location /api/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+
+    # 后端直接生成的 SEO 文件，不能被 SPA 回退吞掉
+    location = /sitemap.xml {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+
+    location = /robots.txt {
         proxy_pass http://127.0.0.1:3000;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
