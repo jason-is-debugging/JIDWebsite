@@ -94,12 +94,8 @@ impl ArticleSort {
     /// **每一段都以 `id` 收尾** —— 全序唯一，分页必然不重不漏。
     pub fn order_by(self) -> &'static str {
         match self {
-            ArticleSort::Latest => {
-                "a.is_top DESC, COALESCE(a.published_at, '') DESC, a.id DESC"
-            }
-            ArticleSort::Oldest => {
-                "a.is_top DESC, COALESCE(a.published_at, '') ASC, a.id ASC"
-            }
+            ArticleSort::Latest => "a.is_top DESC, COALESCE(a.published_at, '') DESC, a.id DESC",
+            ArticleSort::Oldest => "a.is_top DESC, COALESCE(a.published_at, '') ASC, a.id ASC",
             ArticleSort::Hot => {
                 "a.is_top DESC, a.view_count DESC, COALESCE(a.published_at, '') DESC, a.id DESC"
             }
@@ -388,4 +384,3 @@ impl CoverWarning {
         }
     }
 }
-

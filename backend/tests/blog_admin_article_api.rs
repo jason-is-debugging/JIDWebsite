@@ -281,7 +281,10 @@ async fn admin_create_article_defaults_to_draft() {
     let data = resp.expect_ok();
 
     assert!(data["id"].as_i64().unwrap() > 0);
-    assert_eq!(article_visibility(&app, data["id"].as_i64().unwrap()).await, "draft");
+    assert_eq!(
+        article_visibility(&app, data["id"].as_i64().unwrap()).await,
+        "draft"
+    );
 }
 
 #[tokio::test]
@@ -508,7 +511,10 @@ async fn admin_update_article_with_stale_revision_returns_409_content_modified()
         .and_then(|v| v.as_array())
         .expect("冲突响应必须带 errors 数组");
     let first = errors.first().expect("errors 不能是空数组");
-    assert_eq!(first.get("field").and_then(|v| v.as_str()), Some("revision"));
+    assert_eq!(
+        first.get("field").and_then(|v| v.as_str()),
+        Some("revision")
+    );
     assert_eq!(
         first.get("expected_revision").and_then(|v| v.as_i64()),
         Some(99),
@@ -844,8 +850,10 @@ async fn admin_visibility_public_to_private_preserves_published_at() {
     let (app, token) = admin_app().await;
     seed_articles(
         &app,
-        &[SeedArticle::new(1, "一", "a", "public")
-            .with_published_at(Some("2026-11-01T00:00:00Z"))],
+        &[
+            SeedArticle::new(1, "一", "a", "public")
+                .with_published_at(Some("2026-11-01T00:00:00Z")),
+        ],
     )
     .await;
 
@@ -859,10 +867,7 @@ async fn admin_visibility_public_to_private_preserves_published_at() {
     let data = resp.expect_ok();
 
     assert_eq!(data["visibility"], "private");
-    assert_eq!(
-        data["published_at_set"], false,
-        "退回私有不是这一次新设的"
-    );
+    assert_eq!(data["published_at_set"], false, "退回私有不是这一次新设的");
     assert_eq!(
         article_published_at(&app, 1).await,
         Some("2026-11-01T00:00:00Z".to_string())

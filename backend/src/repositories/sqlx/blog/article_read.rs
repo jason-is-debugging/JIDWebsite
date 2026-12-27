@@ -7,8 +7,7 @@ use sqlx::{Row, Sqlite};
 
 use crate::error::AppResult;
 use crate::models::blog::{
-    Article, ArticleId, ArticleSort, AdminArticleSort, CategoryId, TagId, TagMatchMode,
-    Visibility,
+    AdminArticleSort, Article, ArticleId, ArticleSort, CategoryId, TagId, TagMatchMode, Visibility,
 };
 
 use super::common::{push_tag_filter, split_keywords};
@@ -171,10 +170,7 @@ impl SqlxBlogRepository {
     ///
     /// 可见性在 SQL 层过滤 —— 不存在与不可见都返回 `None`，
     /// service 层据此统一报 404（不泄露存在性）。
-    pub async fn find_public_article_by_id(
-        &self,
-        id: ArticleId,
-    ) -> AppResult<Option<Article>> {
+    pub async fn find_public_article_by_id(&self, id: ArticleId) -> AppResult<Option<Article>> {
         let sql = format!(
             "SELECT {ARTICLE_COLUMNS} FROM article a WHERE a.id = ? AND a.visibility = 'public'"
         );
@@ -190,10 +186,7 @@ impl SqlxBlogRepository {
     }
 
     /// 取一篇**对访客可见**的文章（按 slug）。
-    pub async fn find_public_article_by_slug(
-        &self,
-        slug: &str,
-    ) -> AppResult<Option<Article>> {
+    pub async fn find_public_article_by_slug(&self, slug: &str) -> AppResult<Option<Article>> {
         let sql = format!(
             "SELECT {ARTICLE_COLUMNS} FROM article a WHERE a.slug = ? AND a.visibility = 'public'"
         );
@@ -309,7 +302,9 @@ impl SqlxBlogRepository {
                 Some((
                     r.try_get("id").ok()?,
                     r.try_get("title").unwrap_or_default(),
-                    Visibility::from_str_lossy(&r.try_get::<String, _>("visibility").unwrap_or_default()),
+                    Visibility::from_str_lossy(
+                        &r.try_get::<String, _>("visibility").unwrap_or_default(),
+                    ),
                 ))
             })
             .collect())
@@ -339,7 +334,9 @@ impl SqlxBlogRepository {
                 Some((
                     r.try_get("id").ok()?,
                     r.try_get("title").unwrap_or_default(),
-                    Visibility::from_str_lossy(&r.try_get::<String, _>("visibility").unwrap_or_default()),
+                    Visibility::from_str_lossy(
+                        &r.try_get::<String, _>("visibility").unwrap_or_default(),
+                    ),
                 ))
             })
             .collect())

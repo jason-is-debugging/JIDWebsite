@@ -69,6 +69,10 @@ pub struct DriveNodeAdminPayload {
     pub sort_order: i32,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
+    /// 文件被文章 / 站点配置引用的次数。
+    pub ref_count: i64,
+    /// 文件下载次数。
+    pub download_count: i64,
 }
 
 /// 后台节点详情。
@@ -138,6 +142,8 @@ pub fn admin_payload(node: &DriveNodeAdmin) -> DriveNodeAdminPayload {
         sort_order: node.sort_order,
         created_at: node.created_at,
         updated_at: node.updated_at,
+        ref_count: node.ref_count,
+        download_count: node.download_count,
     }
 }
 
@@ -164,6 +170,8 @@ pub fn detail_payload(detail: &DriveNodeDetail) -> DriveNodeDetailPayload {
             sort_order: detail.sort_order,
             created_at: detail.created_at,
             updated_at: detail.updated_at,
+            ref_count: detail.ref_count,
+            download_count: detail.download_count,
         },
         ancestors: detail
             .ancestors

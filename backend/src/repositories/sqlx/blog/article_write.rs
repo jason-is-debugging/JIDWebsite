@@ -126,12 +126,9 @@ impl SqlxBlogRepository {
 
         match result {
             Ok(res) if res.rows_affected() == 1 => {
-                let article = self
-                    .find_article(id)
-                    .await?
-                    .ok_or_else(|| {
-                        crate::error::AppError::Internal("更新后文章消失".to_string())
-                    })?;
+                let article = self.find_article(id).await?.ok_or_else(|| {
+                    crate::error::AppError::Internal("更新后文章消失".to_string())
+                })?;
                 Ok(Ok(article))
             }
             Ok(_) => {
@@ -150,6 +147,16 @@ impl SqlxBlogRepository {
             }
             Err(e) => Err(e.into()),
         }
+    }
+
+    /// 保存推送时的原始文件文本（P-07）。
+    pub async fn set_original_md(&self, id: ArticleId, original_md: Option<&str>) -> AppResult<()> {
+        sqlx::query("UPDATE article SET original_md = ? WHERE id = ?")
+            .bind(original_md)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     /// 取当前版本号。
@@ -187,21 +194,16 @@ impl SqlxBlogRepository {
     }
 
     /// 把一篇文章的分类改成目标分类（分类删除的"迁移"策略）。
-    pub async fn migrate_category(
-        &self,
-        from_category: i64,
-        to_category: i64,
-    ) -> AppResult<i64> {
+    pub async fn migrate_category(&self, from_category: i64, to_category: i64) -> AppResult<i64> {
         let now = crate::db::time::format_timestamp(Utc::now());
 
-        let result = sqlx::query(
-            "UPDATE article SET category_id = ?, updated_at = ? WHERE category_id = ?",
-        )
-        .bind(to_category)
-        .bind(&now)
-        .bind(from_category)
-        .execute(&self.pool)
-        .await?;
+        let result =
+            sqlx::query("UPDATE article SET category_id = ?, updated_at = ? WHERE category_id = ?")
+                .bind(to_category)
+                .bind(&now)
+                .bind(from_category)
+                .execute(&self.pool)
+                .await?;
 
         Ok(result.rows_affected() as i64)
     }
@@ -237,7 +239,8 @@ impl SqlxBlogRepository {
             return Ok(Vec::new());
         }
 
-        let mut builder = sqlx::QueryBuilder::<Sqlite>::new("SELECT category_id FROM article WHERE id IN (");
+        let mut builder =
+            sqlx::QueryBuilder::<Sqlite>::new("SELECT category_id FROM article WHERE id IN (");
         let mut separated = builder.separated(", ");
         for id in ids {
             separated.push_bind(id);

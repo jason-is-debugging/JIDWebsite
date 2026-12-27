@@ -12,6 +12,7 @@ use crate::error::{AppError, AppResult, ErrorCode};
 use crate::models::drive::{DriveNodeId, DriveNodeKind, DrivePermission};
 use crate::repositories::sqlx::NewDriveNode;
 use crate::services::drive::{name_conflict, node_not_found, types::*, DriveService};
+use crate::services::media_ref::MediaRefService;
 use crate::services::{drive_name, drive_storage};
 
 impl DriveService {
@@ -181,9 +182,20 @@ impl DriveService {
     }
 
     /// 删除（递归）。
-    pub async fn delete(&self, id: DriveNodeId) -> AppResult<DeleteResult> {
+    ///
+    /// `force = false`（默认）时，若节点或其子树被文章 / 站点配置引用，
+    /// 拒绝删除并返回 `50008` + 引用数与标题；`force = true` 才允许强制删除。
+    pub async fn delete(&self, id: DriveNodeId, force: bool) -> AppResult<DeleteResult> {
         let node = self.require_node(id).await?;
         self.require_mutable(&node)?;
+
+        if let Some(blocking) = self
+            .media_ref
+            .check_delete(id, node.is_dir(), force)
+            .await?
+        {
+            return Err(MediaRefService::delete_blocked_error(&blocking));
+        }
 
         // 统计要在删之前查（契约后台 §1.8 边界 2）
         let stats = self.repo().subtree_stats(id).await?;

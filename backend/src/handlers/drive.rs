@@ -5,12 +5,10 @@
 //! **权限校验不在这里**，全在 service 层。
 //! 不可见资源一律 404（`30002`），不返回 403。
 
-use axum::body::Body;
 use axum::extract::{Path, Query, State};
-use axum::http::header;
+use axum::http::{header, HeaderMap};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
-use tokio_util::io::ReaderStream;
 
 use crate::error::AppError;
 use crate::models::drive::DriveNodeKind;
@@ -190,9 +188,12 @@ pub async fn detail(
 pub async fn download(
     State(state): State<AppState>,
     Path(id): Path<i64>,
+    headers: HeaderMap,
 ) -> Result<Response, AppError> {
-    let file = state.drive_service().guest_open_file(id).await?;
-    Ok(file_response(file, "attachment").await)
+    state
+        .drive_service()
+        .open_file_response(id, "attachment", &headers, true)
+        .await
 }
 
 /// `GET /api/drive/files/{id}/content`
@@ -203,9 +204,12 @@ pub async fn download(
 pub async fn content(
     State(state): State<AppState>,
     Path(id): Path<i64>,
+    headers: HeaderMap,
 ) -> Result<Response, AppError> {
-    let file = state.drive_service().guest_open_file(id).await?;
-    Ok(file_response(file, "inline").await)
+    state
+        .drive_service()
+        .open_file_response(id, "inline", &headers, false)
+        .await
 }
 
 /// 解析 `parent_id`。省略或非法都用根节点。
@@ -241,40 +245,6 @@ fn brief_payload(node: &DriveNodeBrief) -> DriveNodeBriefPayload {
         created_at: node.created_at,
         updated_at: node.updated_at,
     }
-}
-
-/// 组装文件流响应。
-async fn file_response(file: drive::GuestFile, disposition: &str) -> Response {
-    let size = file.size;
-    let mime = file.mime.clone();
-    let name = file.name.clone();
-
-    let stream = ReaderStream::new(file.file);
-    let mut response = Body::from_stream(stream).into_response();
-
-    let headers = response.headers_mut();
-    headers.insert(
-        header::CONTENT_TYPE,
-        header::HeaderValue::from_str(&mime)
-            .unwrap_or(header::HeaderValue::from_static("application/octet-stream")),
-    );
-    headers.insert(
-        header::CONTENT_LENGTH,
-        header::HeaderValue::from_str(&size.to_string())
-            .unwrap_or(header::HeaderValue::from_static("0")),
-    );
-
-    let cd = crate::services::drive_storage::content_disposition(disposition, &name);
-    if let Ok(value) = header::HeaderValue::from_str(&cd) {
-        headers.insert(header::CONTENT_DISPOSITION, value);
-    }
-
-    headers.insert(
-        header::CACHE_CONTROL,
-        header::HeaderValue::from_static("public, max-age=300"),
-    );
-
-    response
 }
 
 /// 加 `Cache-Control: no-store`。

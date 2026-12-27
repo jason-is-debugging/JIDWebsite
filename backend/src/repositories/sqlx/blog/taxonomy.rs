@@ -125,7 +125,10 @@ impl SqlxBlogRepository {
     }
 
     /// 按 ID 取分类。
-    pub async fn find_category(&self, id: CategoryId) -> AppResult<Option<crate::models::blog::Category>> {
+    pub async fn find_category(
+        &self,
+        id: CategoryId,
+    ) -> AppResult<Option<crate::models::blog::Category>> {
         let row = sqlx::query(
             "SELECT id, name, slug, description, sort_order, cover_node_id, created_at, updated_at
              FROM category WHERE id = ?",

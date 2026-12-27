@@ -118,6 +118,8 @@ pub enum ErrorCode {
     MoveIntoOwnDescendant = 50006,
     /// 文件名不合法。
     InvalidFileName = 50007,
+    /// 文件被博客 / 站点配置引用，默认拒绝删除（需 force 强制）。
+    MediaRefExists = 50008,
 
     // ---- 6xxxx 配置与系统 ----
     /// 服务端配置缺失或非法。
@@ -157,9 +159,9 @@ impl ErrorCode {
             ErrorCode::AccountLocked => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::Forbidden => StatusCode::FORBIDDEN,
             ErrorCode::ResourceNotVisible => StatusCode::NOT_FOUND,
-            ErrorCode::ArticleNotFound
-            | ErrorCode::CategoryNotFound
-            | ErrorCode::TagNotFound => StatusCode::NOT_FOUND,
+            ErrorCode::ArticleNotFound | ErrorCode::CategoryNotFound | ErrorCode::TagNotFound => {
+                StatusCode::NOT_FOUND
+            }
             ErrorCode::SlugConflict
             | ErrorCode::ContentModified
             | ErrorCode::CategoryNameConflict
@@ -173,6 +175,7 @@ impl ErrorCode {
             | ErrorCode::RootNodeProtected
             | ErrorCode::MoveIntoOwnDescendant
             | ErrorCode::InvalidFileName => StatusCode::UNPROCESSABLE_ENTITY,
+            ErrorCode::MediaRefExists => StatusCode::CONFLICT,
             ErrorCode::ConfigInvalid | ErrorCode::InternalError => {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
@@ -217,6 +220,7 @@ impl ErrorCode {
             ErrorCode::RootNodeProtected => "根目录不能执行该操作",
             ErrorCode::MoveIntoOwnDescendant => "不能把节点移动到它自己的子目录下",
             ErrorCode::InvalidFileName => "文件名不合法",
+            ErrorCode::MediaRefExists => "文件被文章或站点配置引用，不能直接删除",
             ErrorCode::ConfigInvalid => "服务端配置缺失或非法",
             ErrorCode::DatabaseUnavailable => "数据库连接失败，请检查数据库服务",
             ErrorCode::InternalError => "服务器内部错误，请稍后再试",
@@ -290,7 +294,11 @@ impl AppError {
     }
 
     /// 构造带字段级细节的业务错误。
-    pub fn business_with_fields(code: ErrorCode, message: impl Into<String>, fields: Vec<FieldError>) -> Self {
+    pub fn business_with_fields(
+        code: ErrorCode,
+        message: impl Into<String>,
+        fields: Vec<FieldError>,
+    ) -> Self {
         AppError::BusinessWithFields {
             code,
             message: message.into(),
@@ -532,7 +540,10 @@ mod tests {
     #[test]
     fn blog_conflict_codes_are_409() {
         assert_eq!(ErrorCode::SlugConflict.status(), StatusCode::CONFLICT);
-        assert_eq!(ErrorCode::CategoryNameConflict.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            ErrorCode::CategoryNameConflict.status(),
+            StatusCode::CONFLICT
+        );
         assert_eq!(ErrorCode::TagNameConflict.status(), StatusCode::CONFLICT);
     }
 

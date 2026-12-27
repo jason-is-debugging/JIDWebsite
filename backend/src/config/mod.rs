@@ -128,9 +128,7 @@ impl Config {
             login_lockout_secs: parse_or("LOGIN_LOCKOUT_SECS", 900i64)?,
             login_window_secs: parse_or("LOGIN_WINDOW_SECS", 900i64)?,
             visitor_salt: visitor_salt()?,
-            trusted_proxies: parse_trusted_proxies(
-                &env_or("TRUSTED_PROXIES", ""),
-            ),
+            trusted_proxies: parse_trusted_proxies(&env_or("TRUSTED_PROXIES", "")),
         })
     }
 
@@ -207,7 +205,8 @@ fn parse_host(host: &str) -> Result<IpAddr, ConfigError> {
     })
 }
 
-fn required(name: &'static str, desc: &'static str) -> Result<String, ConfigError> {    match std::env::var(name) {
+fn required(name: &'static str, desc: &'static str) -> Result<String, ConfigError> {
+    match std::env::var(name) {
         Ok(v) if !v.trim().is_empty() => Ok(v),
         _ => Err(ConfigError::Missing { name, desc }),
     }
@@ -514,6 +513,9 @@ mod tests {
     #[test]
     fn trusted_proxies_splits_and_trims() {
         let list = parse_trusted_proxies(" 10.0.0.1 , 192.168.1.1 ");
-        assert_eq!(list, vec!["10.0.0.1".to_string(), "192.168.1.1".to_string()]);
+        assert_eq!(
+            list,
+            vec!["10.0.0.1".to_string(), "192.168.1.1".to_string()]
+        );
     }
 }

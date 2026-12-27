@@ -247,9 +247,8 @@ pub async fn sync_article_tags(
             .await?;
     } else {
         // ① 删掉不在新集合里的。
-        let mut builder = sqlx::QueryBuilder::<Sqlite>::new(
-            "DELETE FROM article_tag WHERE post_id = ",
-        );
+        let mut builder =
+            sqlx::QueryBuilder::<Sqlite>::new("DELETE FROM article_tag WHERE post_id = ");
         builder.push_bind(article_id);
         builder.push(" AND tag_id NOT IN (");
         let mut separated = builder.separated(", ");

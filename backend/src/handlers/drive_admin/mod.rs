@@ -19,6 +19,7 @@ mod mutations;
 mod payloads;
 mod permissions;
 mod queries;
+pub mod stage4;
 
 pub use mutations::{create_dir, delete, move_node, rename, upload};
 pub use permissions::{set_permission, set_permissions_batch};

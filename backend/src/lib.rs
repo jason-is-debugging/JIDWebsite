@@ -27,6 +27,7 @@ pub mod admin_ops;
 use std::net::SocketAddr;
 
 use axum::response::IntoResponse;
+use axum::routing::get;
 use axum::Router;
 use tower_http::trace::TraceLayer;
 
@@ -39,11 +40,16 @@ use crate::error::AppError;
 pub fn build_router(config: &Config, state: crate::state::AppState) -> Router {
     let api_routes = routes::api_router(state.clone());
 
-    let mut app = Router::new()
+    let app = Router::new()
         // API 路由单独嵌套，并给它自己的 fallback：
         // `/api` 下没命中的路径返回 JSON 错误，不会掉进前端的 SPA 回退。
         .nest("/api", api_routes)
-        .fallback(routes::api_not_found)
+        .merge(
+            Router::new()
+                .route("/sitemap.xml", get(handlers::home::sitemap))
+                .route("/robots.txt", get(handlers::home::robots))
+                .with_state(state.clone()),
+        )
         .layer(axum::middleware::from_fn(middleware::request_id::handle))
         .layer(axum::middleware::from_fn(middleware::logging::handle))
         .layer(axum::middleware::from_fn(middleware::error_handler::handle))
@@ -52,21 +58,25 @@ pub fn build_router(config: &Config, state: crate::state::AppState) -> Router {
         .layer(axum::middleware::from_fn(middleware::timeout::handle));
 
     // 静态资源：存在才挂载，缺失时给出明确提示而不是 404 让人一头雾水。
-    if config.static_dir_exists() {
+    //
+    // SPA 回退只接管非 API、非 SEO 路径，否则会把 `/api/*` 与
+    // `/sitemap.xml`、`/robots.txt` 的 404 吞掉。
+    // 静态资源：存在才挂载；未命中时由 fallback 区分 API / SEO / 前端页面。
+    let app = if config.static_dir_exists() {
         let index_path = config.static_dir.join("index.html");
-        app = app.fallback(move |request: axum::extract::Request| {
+        app.fallback(move |request: axum::extract::Request| {
             let index_path = index_path.clone();
             async move { spa_fallback(request, index_path).await }
-        });
+        })
     } else {
         tracing::warn!(
             dir = %config.static_dir.display(),
             "静态资源目录不存在，前端路由将由后端返回 404；开发期请用 Vite 代理"
         );
-        app = app.fallback(move |request: axum::extract::Request| async move {
+        app.fallback(move |request: axum::extract::Request| async move {
             not_built_handler(request).await
-        });
-    }
+        })
+    };
 
     app.layer(TraceLayer::new_for_http())
 }
@@ -76,6 +86,11 @@ fn is_api_path(path: &str) -> bool {
     path == "/api" || path.starts_with("/api/")
 }
 
+/// SEO 路由也不能走 SPA 回退。
+fn is_seo_path(path: &str) -> bool {
+    matches!(path, "/sitemap.xml" | "/robots.txt")
+}
+
 /// SPA 回退：未匹配到静态文件时返回 `index.html`，交给前端路由处理。
 ///
 /// `/api` 前缀的路径不走这里 —— 接口没命中应该返回 JSON 错误，不是前端页面。
@@ -83,8 +98,12 @@ async fn spa_fallback(
     request: axum::extract::Request,
     index_path: std::path::PathBuf,
 ) -> axum::response::Response {
-    if is_api_path(request.uri().path()) {
+    let path = request.uri().path();
+    if is_api_path(path) {
         return crate::routes::api_not_found_response().await;
+    }
+    if is_seo_path(path) {
+        return AppError::business(crate::error::ErrorCode::ResourceNotVisible).into_response();
     }
 
     match tokio::fs::read(&index_path).await {
@@ -102,7 +121,8 @@ async fn spa_fallback(
 
 /// 前端未构建时的兜底响应。
 async fn not_built_handler(request: axum::extract::Request) -> axum::response::Response {
-    if is_api_path(request.uri().path()) {
+    let path = request.uri().path();
+    if is_api_path(path) {
         return crate::routes::api_not_found_response().await;
     }
     AppError::business(crate::error::ErrorCode::StaticAssetMissing).into_response()

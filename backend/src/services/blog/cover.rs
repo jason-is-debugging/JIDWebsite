@@ -114,10 +114,7 @@ async fn resolve_cover(
 ///
 /// ⚠️ 磁盘检查会碰文件系统 —— **只在后台详情接口做**，
 /// 访客侧列表不查磁盘（列表有几十上百篇文章，逐个 stat 太慢）。
-pub async fn disk_file_missing(
-    storage_dir: &std::path::Path,
-    node_path: &str,
-) -> bool {
+pub async fn disk_file_missing(storage_dir: &std::path::Path, node_path: &str) -> bool {
     if node_path.is_empty() {
         return true;
     }

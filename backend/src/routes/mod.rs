@@ -36,6 +36,17 @@ pub fn api_router(state: AppState) -> Router {
         .route("/drive/nodes/{id}", get(handlers::drive::detail))
         .route("/drive/files/{id}/download", get(handlers::drive::download))
         .route("/drive/files/{id}/content", get(handlers::drive::content))
+        // 单数规范地址（R-02 / §2.3），与复数存量地址共用同一 handler
+        .route("/drive/file/{id}/download", get(handlers::drive::download))
+        .route("/drive/file/{id}/content", get(handlers::drive::content))
+        .route(
+            "/drive/search",
+            get(handlers::drive_admin::stage4::guest_search),
+        )
+        // 首页独立区块与聚合（H 系列）
+        .route("/home/overview", get(handlers::home::overview))
+        .route("/home/articles", get(handlers::home::articles))
+        .route("/home/files", get(handlers::home::files))
         // 博客访客侧。可见性过滤在 service 层与 SQL 层完成。
         .route("/blog/articles", get(handlers::blog::guest::list_articles))
         .route(
@@ -46,7 +57,10 @@ pub fn api_router(state: AppState) -> Router {
             "/blog/articles/{id_or_slug}/neighbors",
             get(handlers::blog::guest::neighbor_articles),
         )
-        .route("/blog/categories", get(handlers::blog::guest::list_categories))
+        .route(
+            "/blog/categories",
+            get(handlers::blog::guest::list_categories),
+        )
         .route("/blog/tags", get(handlers::blog::guest::tag_cloud))
         .route("/blog/search", get(handlers::blog::guest::search));
 
@@ -102,6 +116,15 @@ pub fn api_router(state: AppState) -> Router {
             get(handlers::drive_admin::children),
         )
         .route(
+            "/admin/drive/search",
+            get(handlers::drive_admin::stage4::admin_search),
+        )
+        .route(
+            "/admin/drive/nodes/{id}/markdown",
+            get(handlers::drive_admin::stage4::read_markdown)
+                .put(handlers::drive_admin::stage4::save_markdown),
+        )
+        .route(
             "/admin/drive/nodes/{id}/permission",
             axum::routing::put(handlers::drive_admin::set_permission),
         )
@@ -155,6 +178,25 @@ pub fn api_router(state: AppState) -> Router {
             "/admin/drive/nodes",
             post(handlers::drive_admin::create_dir),
         )
+        .route(
+            "/admin/drive/media-dirs",
+            post(handlers::drive_admin::stage4::ensure_media_dirs),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::auth::handle,
+        ));
+
+    // 媒体引用维护（R-07 脏引用清理与引用明细）。
+    let media_ref_admin = Router::new()
+        .route(
+            "/admin/media/cleanup-refs",
+            post(handlers::media_ref::cleanup_refs),
+        )
+        .route(
+            "/admin/media/nodes/{id}/refs",
+            get(handlers::media_ref::node_refs),
+        )
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             middleware::auth::handle,
@@ -167,11 +209,29 @@ pub fn api_router(state: AppState) -> Router {
     // 文章 ID 吃掉，"全部清零"永远匹配不到。
     //
     // 同理 `/admin/blog/articles/batch` 必须在 `{id}` 之前。
+    // 本地 Markdown 推送：multipart 解析，放宽请求体上限。
+    let markdown_push = Router::new()
+        .route(
+            "/admin/blog/articles/parse-markdown",
+            post(handlers::blog::markdown_push::parse_markdown),
+        )
+        .layer(axum::extract::DefaultBodyLimit::max(
+            middleware::body_limit::MULTIPART_MAX_BODY_BYTES,
+        ))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::auth::handle,
+        ));
+
     let blog_admin = Router::new()
         // ---- 文章：批量与固定路径 ----
         .route(
             "/admin/blog/articles/batch",
             post(handlers::blog::admin_article::batch_articles),
+        )
+        .route(
+            "/admin/blog/articles/import-markdown",
+            post(handlers::blog::markdown_push::import_markdown),
         )
         .route(
             "/admin/blog/articles/views/reset",
@@ -256,6 +316,8 @@ pub fn api_router(state: AppState) -> Router {
         .merge(drive_permission_batch)
         .merge(drive_upload)
         .merge(drive_create)
+        .merge(media_ref_admin)
+        .merge(markdown_push)
         .merge(blog_admin)
         .merge(blog_admin_list)
         .with_state(state.clone())

@@ -34,6 +34,7 @@ use sqlx::SqlitePool;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::models::blog::{Article, Category, Tag};
 use crate::repositories::sqlx::SqlxBlogRepository;
+use crate::services::media_ref::MediaRefService;
 
 pub mod admin_article;
 pub mod admin_article_helpers;
@@ -46,7 +47,7 @@ pub mod cover;
 pub mod fts;
 pub mod guest;
 pub mod guest_search;
-mod slug;
+pub mod slug;
 pub mod types;
 pub mod view_count;
 
@@ -67,6 +68,8 @@ pub struct BlogService {
     visitor_salt: String,
     /// 可信代理列表。空 = 不采信 `X-Forwarded-For`。
     trusted_proxies: Vec<String>,
+    /// 媒体引用服务（文章保存 / 删除时同步）。
+    media_ref: MediaRefService,
 }
 
 impl BlogService {
@@ -76,13 +79,20 @@ impl BlogService {
         fts_available: bool,
         visitor_salt: String,
         trusted_proxies: Vec<String>,
+        media_ref: MediaRefService,
     ) -> Self {
         Self {
             pool,
             fts_available,
             visitor_salt,
             trusted_proxies,
+            media_ref,
         }
+    }
+
+    /// 媒体引用服务。
+    pub fn media_ref(&self) -> &MediaRefService {
+        &self.media_ref
     }
 
     /// 仓储实例。
@@ -251,5 +261,4 @@ mod tests {
         assert_eq!(err.code(), ErrorCode::BatchTooLarge);
         assert!(err.public_message().contains("150"));
     }
-
 }

@@ -91,6 +91,8 @@ impl DriveService {
             ancestors,
             download_url: admin.download_url,
             content_url: admin.content_url,
+            ref_count: admin.ref_count,
+            download_count: admin.download_count,
         })
     }
 
@@ -118,6 +120,16 @@ impl DriveService {
         };
 
         let is_file = node.kind == crate::models::drive::DriveNodeKind::File;
+        let ref_count = if is_file {
+            self.media_ref().count_for_node(node.id).await?
+        } else {
+            0
+        };
+        let download_count = if is_file {
+            self.repo().download_count(node.id).await?
+        } else {
+            0
+        };
 
         Ok(DriveNodeAdmin {
             id: node.id,
@@ -141,6 +153,8 @@ impl DriveService {
             updated_at: node.updated_at,
             download_url: is_file.then(|| format!("/api/drive/files/{}/download", node.id)),
             content_url: is_file.then(|| format!("/api/drive/files/{}/content", node.id)),
+            ref_count,
+            download_count,
         })
     }
 

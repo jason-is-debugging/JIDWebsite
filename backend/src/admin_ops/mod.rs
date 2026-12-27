@@ -9,6 +9,7 @@
 
 pub mod args;
 pub mod db_ops;
+pub mod inspect;
 
 #[cfg(test)]
 mod args_tests;

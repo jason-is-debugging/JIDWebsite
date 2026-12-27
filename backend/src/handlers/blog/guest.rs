@@ -46,7 +46,9 @@ pub struct ArticleListQuery {
 /// 分页参数归一化。
 pub fn normalize_paging(page: Option<i64>, page_size: Option<i64>) -> (i64, i64) {
     let page = page.unwrap_or(1).max(1);
-    let page_size = page_size.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
+    let page_size = page_size
+        .unwrap_or(DEFAULT_PAGE_SIZE)
+        .clamp(1, MAX_PAGE_SIZE);
     (page, page_size)
 }
 

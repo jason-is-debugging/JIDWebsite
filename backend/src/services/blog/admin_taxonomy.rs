@@ -16,11 +16,9 @@
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::models::blog::CategoryDeleteStrategy;
 
+use super::admin_category_types::{CreateCategoryParams, CreatedCategory, UpdateCategoryParams};
 use super::cover::resolve_article_cover;
 use super::slug;
-use super::admin_category_types::{
-    CreateCategoryParams, CreatedCategory, UpdateCategoryParams,
-};
 use super::types::*;
 use super::BlogService;
 

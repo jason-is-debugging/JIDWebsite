@@ -40,9 +40,10 @@ impl SearchMode {
 /// ⚠️ `pragma_module_list` 是 SQLite 3.16+ 的表值函数。
 /// 绑定的 SQLite 版本足够新，不用做旧版本兜底。
 pub async fn probe_fts5(pool: &SqlitePool) -> bool {
-    let row = sqlx::query("SELECT EXISTS(SELECT 1 FROM pragma_module_list WHERE name = 'fts5') AS e")
-        .fetch_optional(pool)
-        .await;
+    let row =
+        sqlx::query("SELECT EXISTS(SELECT 1 FROM pragma_module_list WHERE name = 'fts5') AS e")
+            .fetch_optional(pool)
+            .await;
 
     match row {
         Ok(Some(r)) => r.try_get::<i64, _>("e").unwrap_or(0) > 0,

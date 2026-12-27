@@ -73,8 +73,7 @@ pub async fn create_test_app() -> TestApp {
     //    FTS5 是否可用，把结果存进 service。索引没建好时探测仍然成功
     //    （FTS5 是 SQLite 的编译期能力，与表在不在无关），
     //    但建索引失败会让检索查 `article_fts` 时报错。
-    jid_backend::services::blog::fts::setup(&pool)
-        .await;
+    jid_backend::services::blog::fts::setup(&pool).await;
 
     let state = AppState::new(pool.clone(), config.clone());
     let router = jid_backend::build_router(&config, state);
@@ -1252,12 +1251,7 @@ pub async fn auth_get(app: &TestApp, token: &str, path: &str) -> TestResponse {
 }
 
 /// 带 Bearer token 的 POST 请求（带 JSON 体）。
-pub async fn auth_post_json(
-    app: &TestApp,
-    token: &str,
-    path: &str,
-    body: Value,
-) -> TestResponse {
+pub async fn auth_post_json(app: &TestApp, token: &str, path: &str, body: Value) -> TestResponse {
     post_json_with_token(app, path, &body, Some(token)).await
 }
 
@@ -1267,12 +1261,7 @@ pub async fn auth_post(app: &TestApp, token: &str, path: &str) -> TestResponse {
 }
 
 /// 带 Bearer token 的 PUT 请求（带 JSON 体）。
-pub async fn auth_put_json(
-    app: &TestApp,
-    token: &str,
-    path: &str,
-    body: Value,
-) -> TestResponse {
+pub async fn auth_put_json(app: &TestApp, token: &str, path: &str, body: Value) -> TestResponse {
     put_with_token(app, path, token, &body).await
 }
 

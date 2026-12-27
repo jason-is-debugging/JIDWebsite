@@ -89,7 +89,9 @@ pub async fn build_pool(config: &DatabaseConfig) -> Result<sqlx::SqlitePool, App
         // 阶段三数据模型 §三 明确要求这一句。
         .after_connect(|conn, _meta| {
             Box::pin(async move {
-                sqlx::query("PRAGMA foreign_keys = ON;").execute(conn).await?;
+                sqlx::query("PRAGMA foreign_keys = ON;")
+                    .execute(conn)
+                    .await?;
                 Ok(())
             })
         })

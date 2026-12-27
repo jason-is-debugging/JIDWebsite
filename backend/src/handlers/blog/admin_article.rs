@@ -9,11 +9,11 @@ use axum::Json;
 use serde::Deserialize;
 
 use crate::error::{AppError, ErrorCode};
-use crate::models::blog::{
-    AdminArticleSort, ArticleSource, BatchAction, TagMatchMode, Visibility,
-};
+use crate::models::blog::{AdminArticleSort, ArticleSource, BatchAction, TagMatchMode, Visibility};
 use crate::response::ApiResponse;
-use crate::services::blog::admin_article_types::{BatchParams, CreateArticleParams, UpdateArticleParams};
+use crate::services::blog::admin_article_types::{
+    BatchParams, CreateArticleParams, UpdateArticleParams,
+};
 use crate::state::AppState;
 
 use super::guest::{normalize_paging, parse_tag_mode};
@@ -50,9 +50,7 @@ pub struct AdminArticleListQuery {
 /// 解析可见性筛选。
 ///
 /// **`all` = 不筛可见性**（仍受草稿开关约束）。
-pub fn parse_visibility_filter(
-    value: Option<&str>,
-) -> Result<Option<Visibility>, AppError> {
+pub fn parse_visibility_filter(value: Option<&str>) -> Result<Option<Visibility>, AppError> {
     match value {
         None => Ok(None),
         Some("all") => Ok(None),

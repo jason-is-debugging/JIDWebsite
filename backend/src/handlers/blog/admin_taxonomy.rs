@@ -9,8 +9,8 @@ use serde::Deserialize;
 use crate::error::{AppError, ErrorCode};
 use crate::models::blog::{CategoryDeleteStrategy, TagColor, TagDeleteStrategy};
 use crate::response::ApiResponse;
-use crate::services::blog::admin_tag::{CreateTagParams, UpdateTagParams};
 use crate::services::blog::admin_category_types::{CreateCategoryParams, UpdateCategoryParams};
+use crate::services::blog::admin_tag::{CreateTagParams, UpdateTagParams};
 use crate::state::AppState;
 
 /// `GET /api/admin/blog/categories`
@@ -107,7 +107,9 @@ pub fn parse_category_strategy(value: Option<&str>) -> Result<CategoryDeleteStra
         Some(v) => CategoryDeleteStrategy::from_query(v).ok_or_else(|| {
             AppError::business_with(
                 ErrorCode::InvalidStrategy,
-                format!("不支持的处理方式「{v}」。可选值：migrate / uncategorize / delete_articles"),
+                format!(
+                    "不支持的处理方式「{v}」。可选值：migrate / uncategorize / delete_articles"
+                ),
             )
         }),
     }

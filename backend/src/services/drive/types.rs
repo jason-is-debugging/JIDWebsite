@@ -156,6 +156,10 @@ pub struct DriveNodeAdmin {
     pub updated_at: chrono::DateTime<Utc>,
     pub download_url: Option<String>,
     pub content_url: Option<String>,
+    /// 文件被引用的次数（文章 / 站点配置）。R-06。
+    pub ref_count: i64,
+    /// 下载次数。N-13。
+    pub download_count: i64,
 }
 
 /// 访客侧节点详情。
@@ -195,6 +199,10 @@ pub struct DriveNodeDetail {
     pub ancestors: Vec<DriveAncestor>,
     pub download_url: Option<String>,
     pub content_url: Option<String>,
+    /// 文件被引用的次数（文章 / 站点配置）。R-06。
+    pub ref_count: i64,
+    /// 下载次数。N-13。
+    pub download_count: i64,
 }
 
 /// 删除结果。

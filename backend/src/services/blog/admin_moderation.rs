@@ -41,7 +41,10 @@ impl BlogService {
 
         let Some((visibility, published_at, revision)) = updated else {
             // 版本不匹配 —— 报并发冲突。
-            let current = repo.current_revision(id).await?.unwrap_or(existing.revision);
+            let current = repo
+                .current_revision(id)
+                .await?
+                .unwrap_or(existing.revision);
             return Err(super::content_modified(
                 expected_revision.unwrap_or(existing.revision),
                 current,

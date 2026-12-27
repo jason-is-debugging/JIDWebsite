@@ -4,9 +4,7 @@
 //! 可见性过滤在 SQL 层完成。
 
 use crate::error::AppResult;
-use crate::models::blog::{
-    Article, ArticleSort, CategoryId, TagId, TagMatchMode, Visibility,
-};
+use crate::models::blog::{Article, ArticleSort, CategoryId, TagId, TagMatchMode, Visibility};
 use crate::repositories::sqlx::blog::common;
 
 use super::cover::resolve_article_cover;
@@ -101,12 +99,7 @@ impl BlogService {
 
         let mut items = Vec::with_capacity(rows.len());
         for row in &rows {
-            let cover = resolve_article_cover(
-                &self.pool,
-                row.category.cover_node_id,
-                None,
-            )
-            .await?;
+            let cover = resolve_article_cover(&self.pool, row.category.cover_node_id, None).await?;
 
             items.push(CategoryBrief {
                 id: row.category.id,
@@ -168,7 +161,9 @@ impl BlogService {
 
         let article = found.ok_or_else(article_not_visible)?;
 
-        let neighbors = self.neighbors_of(&article, category_slug.as_deref()).await?;
+        let neighbors = self
+            .neighbors_of(&article, category_slug.as_deref())
+            .await?;
         Ok(neighbors)
     }
 
@@ -283,11 +278,7 @@ impl BlogService {
         .await?;
 
         let tags = common::tags_for_articles(&self.pool, &[article.id]).await;
-        let tags = tags
-            .into_iter()
-            .next()
-            .map(|(_, t)| t)
-            .unwrap_or_default();
+        let tags = tags.into_iter().next().map(|(_, t)| t).unwrap_or_default();
 
         let category = match article.category_id {
             Some(cid) => repo.find_category(cid).await?.map(|c| CategoryRef {

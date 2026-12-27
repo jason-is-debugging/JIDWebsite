@@ -14,7 +14,7 @@ use super::payloads::{detail_payload, DeleteResponse};
 /// 删除接口的查询参数。
 #[derive(Debug, Deserialize)]
 pub struct DeleteQuery {
-    /// 阶段二不实现引用保护，**接收但忽略**（契约后台 §1.8 边界 6）。
+    /// 默认拒绝删除被引用的文件；显式传 true 才允许强制删除（R-05）。
     #[serde(default)]
     pub force: Option<bool>,
 }
@@ -144,9 +144,12 @@ pub async fn move_node(
 pub async fn delete(
     State(state): State<AppState>,
     Path(id): Path<i64>,
-    Query(_query): Query<DeleteQuery>,
+    Query(query): Query<DeleteQuery>,
 ) -> Result<Response, AppError> {
-    let result = state.drive_service().delete(id).await?;
+    let result = state
+        .drive_service()
+        .delete(id, query.force.unwrap_or(false))
+        .await?;
 
     let data = DeleteResponse {
         deleted: result.deleted,

@@ -409,8 +409,7 @@ async fn guest_detail_includes_word_count_and_reading_minutes() {
     let app = create_test_app().await;
     seed_articles(
         &app,
-        &[SeedArticle::new(1, "一", "a", "public")
-            .with_content("这是正文，一共十个字符左右。")],
+        &[SeedArticle::new(1, "一", "a", "public").with_content("这是正文，一共十个字符左右。")],
     )
     .await;
 
@@ -548,7 +547,9 @@ async fn guest_search_response_includes_search_mode() {
     let resp = get(&app, "/api/blog/search?keyword=一").await;
     let data = resp.expect_ok();
 
-    let mode = data["search_mode"].as_str().expect("应当带 search_mode 字段");
+    let mode = data["search_mode"]
+        .as_str()
+        .expect("应当带 search_mode 字段");
     assert!(
         mode == "fts5" || mode == "like",
         "search_mode 只能是 fts5 或 like，实际：{mode}"
@@ -621,7 +622,11 @@ async fn guest_search_combines_keyword_category_and_tag() {
     bind_article_tag(&app, 1, 1).await;
     bind_article_tag(&app, 3, 2).await;
 
-    let resp = get(&app, "/api/blog/search?keyword=Rust&category=tech&tags=rust").await;
+    let resp = get(
+        &app,
+        "/api/blog/search?keyword=Rust&category=tech&tags=rust",
+    )
+    .await;
     let data = resp.expect_ok();
 
     let items = data["items"].as_array().unwrap();

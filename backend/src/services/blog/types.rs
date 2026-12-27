@@ -6,8 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::models::blog::{
-    ArticleId, ArticleSort, AdminArticleSort, CategoryId, CoverWarning, TagColor, TagId,
-    Visibility,
+    AdminArticleSort, ArticleId, ArticleSort, CategoryId, CoverWarning, TagColor, TagId, Visibility,
 };
 
 /// 分页信息。

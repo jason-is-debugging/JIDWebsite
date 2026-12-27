@@ -21,9 +21,7 @@ use axum::http::HeaderMap;
 
 use crate::error::AppResult;
 use crate::repositories::sqlx::blog::views::ViewCountOutcome;
-use crate::repositories::sqlx::blog::{
-    generate_cookie_value, ip_hash, normalize_ip, visitor_hash,
-};
+use crate::repositories::sqlx::blog::{generate_cookie_value, ip_hash, normalize_ip, visitor_hash};
 
 use super::BlogService;
 

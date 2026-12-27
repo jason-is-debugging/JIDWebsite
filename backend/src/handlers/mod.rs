@@ -8,6 +8,8 @@ pub mod blog;
 pub mod drive;
 pub mod drive_admin;
 pub mod health;
+pub mod home;
+pub mod media_ref;
 pub mod setup;
 pub mod site_assets;
 pub mod site_config;

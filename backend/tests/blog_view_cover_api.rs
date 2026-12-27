@@ -78,7 +78,10 @@ async fn cover_is_null_for_private_node_but_keeps_node_id() {
     let resp = get(&app, "/api/blog/articles/1").await;
     let data = resp.expect_ok();
 
-    assert!(data["cover_url"].is_null(), "不可见节点的封面应当降级为 null");
+    assert!(
+        data["cover_url"].is_null(),
+        "不可见节点的封面应当降级为 null"
+    );
     assert_eq!(
         data["cover_node_id"], node_id,
         "cover_node_id 应当保留原值，不自动清空"
@@ -109,10 +112,7 @@ async fn cover_node_id_is_cleared_when_node_is_deleted() {
     let resp = get(&app, "/api/blog/articles/1").await;
     let data = resp.expect_ok();
 
-    assert!(
-        data["cover_url"].is_null(),
-        "节点没了，封面应当降级为 null"
-    );
+    assert!(data["cover_url"].is_null(), "节点没了，封面应当降级为 null");
     assert!(
         data["cover_node_id"].is_null(),
         "FK 的 SET NULL 应当把引用置空"
@@ -232,10 +232,7 @@ async fn admin_detail_has_no_cover_warning_for_valid_cover() {
     let resp = auth_get(&app, &token, "/api/admin/blog/articles/1").await;
     let data = resp.expect_ok();
 
-    assert!(
-        data["cover_warning"].is_null(),
-        "封面正常时不该有警告"
-    );
+    assert!(data["cover_warning"].is_null(), "封面正常时不该有警告");
 }
 
 #[tokio::test]

@@ -4,7 +4,6 @@
 
 use super::*;
 
-
 #[test]
 fn visibility_round_trips() {
     for v in [Visibility::Public, Visibility::Private, Visibility::Draft] {
@@ -37,7 +36,10 @@ fn article_sort_parses_known_values_only() {
 #[test]
 fn admin_sort_differs_from_guest_sort() {
     // 后台默认按更新时间，访客默认按发布时间 —— 两种场景本来就该不同
-    assert_eq!(AdminArticleSort::from_query("updated_at"), Some(AdminArticleSort::UpdatedAt));
+    assert_eq!(
+        AdminArticleSort::from_query("updated_at"),
+        Some(AdminArticleSort::UpdatedAt)
+    );
     assert_eq!(ArticleSort::from_query("updated_at"), None);
 }
 
@@ -119,9 +121,15 @@ fn slug_detects_all_digit_strings() {
 
 #[test]
 fn slug_generates_from_title() {
-    assert_eq!(slug::generate("Hello World"), Some("hello-world".to_string()));
+    assert_eq!(
+        slug::generate("Hello World"),
+        Some("hello-world".to_string())
+    );
     assert_eq!(slug::generate("Rust 异步"), Some("rust".to_string()));
-    assert_eq!(slug::generate("  Spaced  Out  "), Some("spaced-out".to_string()));
+    assert_eq!(
+        slug::generate("  Spaced  Out  "),
+        Some("spaced-out".to_string())
+    );
 }
 
 #[test]

@@ -278,7 +278,12 @@ async fn admin_category_delete_preview_hides_migrate_without_other_categories() 
 async fn admin_category_delete_preview_404s_for_missing_category() {
     let (app, token) = admin_app().await;
 
-    let resp = auth_get(&app, &token, "/api/admin/blog/categories/999/delete-preview").await;
+    let resp = auth_get(
+        &app,
+        &token,
+        "/api/admin/blog/categories/999/delete-preview",
+    )
+    .await;
     assert_eq!(resp.status, axum::http::StatusCode::NOT_FOUND);
     assert_eq!(resp.code(), 40003);
 }
@@ -323,11 +328,7 @@ async fn admin_delete_category_with_uncategorize_clears_category() {
     let (app, token) = admin_app().await;
     seed_category(&app, 1, "分类", "cat", 0).await;
 
-    seed_articles(
-        &app,
-        &[SeedArticle::new(1, "一", "a", "public").with(1)],
-    )
-    .await;
+    seed_articles(&app, &[SeedArticle::new(1, "一", "a", "public").with(1)]).await;
 
     let resp = auth_delete(
         &app,
@@ -375,11 +376,7 @@ async fn admin_delete_category_with_delete_articles_removes_articles() {
 async fn admin_delete_category_defaults_to_uncategorize() {
     let (app, token) = admin_app().await;
     seed_category(&app, 1, "分类", "cat", 0).await;
-    seed_articles(
-        &app,
-        &[SeedArticle::new(1, "一", "a", "public").with(1)],
-    )
-    .await;
+    seed_articles(&app, &[SeedArticle::new(1, "一", "a", "public").with(1)]).await;
 
     let resp = auth_delete(&app, &token, "/api/admin/blog/categories/1").await;
     let data = resp.expect_ok();
@@ -401,8 +398,10 @@ async fn admin_delete_category_with_migrate_requires_target() {
     )
     .await;
 
-    assert!(resp.status == axum::http::StatusCode::BAD_REQUEST
-        || resp.status == axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        resp.status == axum::http::StatusCode::BAD_REQUEST
+            || resp.status == axum::http::StatusCode::UNPROCESSABLE_ENTITY
+    );
 }
 
 #[tokio::test]
@@ -417,8 +416,10 @@ async fn admin_delete_category_with_migrate_rejects_self_as_target() {
     )
     .await;
 
-    assert!(resp.status == axum::http::StatusCode::BAD_REQUEST
-        || resp.status == axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        resp.status == axum::http::StatusCode::BAD_REQUEST
+            || resp.status == axum::http::StatusCode::UNPROCESSABLE_ENTITY
+    );
 }
 
 #[tokio::test]
@@ -647,11 +648,7 @@ async fn admin_delete_tag_defaults_to_unbind_only() {
     let (app, token) = admin_app().await;
     seed_tag(&app, 1, "Rust", "rust").await;
 
-    seed_articles(
-        &app,
-        &[SeedArticle::new(1, "一", "a", "public")],
-    )
-    .await;
+    seed_articles(&app, &[SeedArticle::new(1, "一", "a", "public")]).await;
     bind_article_tag(&app, 1, 1).await;
 
     let resp = auth_delete(&app, &token, "/api/admin/blog/tags/1").await;

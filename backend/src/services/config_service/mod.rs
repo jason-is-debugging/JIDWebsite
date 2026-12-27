@@ -18,7 +18,7 @@ use crate::error::{AppError, ErrorCode};
 use crate::models::{ConfigStatus, SiteConfig, SiteConfigContent};
 use crate::repositories::sqlx::SqlxSiteConfigRepository;
 use crate::repositories::SiteConfigRepository;
-use crate::services::{drive::DriveService, drive_logo};
+use crate::services::{drive::DriveService, drive_logo, media_ref::MediaRefService};
 
 pub mod compare;
 pub mod content;
@@ -44,13 +44,19 @@ pub use links::{
 #[derive(Clone)]
 pub struct SiteConfigService {
     pool: SqlitePool,
-    /// 网盘服务 —— 解析 Logo / 头像的网盘节点引用时要用。
+    /// 站点配置服务 —— 解析 Logo / 头像的网盘节点引用时要用。
     drive: DriveService,
+    /// 媒体引用服务（设置项引用同步）。
+    media_ref: MediaRefService,
 }
 
 impl SiteConfigService {
-    pub fn new(pool: SqlitePool, drive: DriveService) -> Self {
-        Self { pool, drive }
+    pub fn new(pool: SqlitePool, drive: DriveService, media_ref: MediaRefService) -> Self {
+        Self {
+            pool,
+            drive,
+            media_ref,
+        }
     }
 
     /// 读已发布配置（前台用）。
@@ -152,7 +158,25 @@ impl SiteConfigService {
         let existing_ids = self.existing_link_ids().await;
         let content = assign_social_link_ids(content, &existing_ids);
 
-        repo.save_draft(&content).await
+        // 先记旧草稿 ID：保存草稿可能覆盖同一行，旧引用要按旧 ID 清掉。
+        let previous_draft_id = repo.get_draft().await?.map(|d| d.id);
+        let saved = repo.save_draft(&content).await?;
+        if let Some(old_id) = previous_draft_id.filter(|id| *id != saved.id) {
+            self.media_ref.remove_settings(old_id).await?;
+        }
+
+        // R-04：Logo / 头像（含 URL 形态）都计入媒体引用。
+        self.media_ref
+            .sync_settings(
+                saved.id,
+                saved.content.logo_node_id,
+                saved.content.avatar_node_id,
+                saved.content.logo_url.as_deref(),
+                saved.content.avatar_url.as_deref(),
+            )
+            .await?;
+
+        Ok(saved)
     }
 
     /// 校验 Logo / 头像的网盘节点引用。
@@ -215,7 +239,24 @@ impl SiteConfigService {
         // 发布前再校验一次，草稿可能被绕过 service 层直接改过。
         validate_content(&draft.content)?;
 
-        repo.publish_draft().await
+        let draft_id = draft.id;
+        let published = repo.publish_draft().await?;
+
+        // 发布后草稿行并回已发布行：草稿 ID 的旧引用要清掉，
+        // 再给已发布行记一份，避免同一 Logo 被重复统计成两条。
+        self.media_ref.remove_settings(draft_id).await?;
+
+        self.media_ref
+            .sync_settings(
+                published.id,
+                published.content.logo_node_id,
+                published.content.avatar_node_id,
+                published.content.logo_url.as_deref(),
+                published.content.avatar_url.as_deref(),
+            )
+            .await?;
+
+        Ok(published)
     }
 
     /// 放弃草稿，回到已发布版本。

@@ -24,9 +24,11 @@ mod cte;
 mod flags;
 mod mutations;
 mod queries;
+mod stage4_queries;
 
 pub use mutations::NewDriveNode;
 pub use queries::SubtreeStats;
+pub use stage4_queries::{HomeFile, SearchHit, SearchRole};
 
 /// 带生效权限的节点。仓储层输出的形态。
 #[derive(Debug, Clone)]

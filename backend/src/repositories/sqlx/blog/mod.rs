@@ -31,19 +31,18 @@ mod article_read;
 mod article_write;
 pub mod common;
 mod search;
+mod stage4_queries;
 mod tag;
 mod taxonomy;
 pub mod views;
 mod visitor;
 
-pub use article_read::{
-    AdminArticleListQuery, ArticleListQuery, SearchQuery, VisibilityCounts,
-};
+pub use article_read::{AdminArticleListQuery, ArticleListQuery, SearchQuery, VisibilityCounts};
+pub use article_write::{NewArticle, UpdateArticle};
 pub use tag::TagWithCounts;
 pub use taxonomy::CategoryWithCounts;
-pub use visitor::{generate_cookie_value, ip_hash, normalize_ip, visitor_hash};
-pub use article_write::{NewArticle, UpdateArticle};
 pub use taxonomy::{NewCategory, NewTag, UpdateCategory, UpdateTag};
+pub use visitor::{generate_cookie_value, ip_hash, normalize_ip, visitor_hash};
 
 /// 分类计数。两个数口径不同，**不能混用**。
 #[derive(Debug, Clone, Copy, Default)]
@@ -86,7 +85,10 @@ pub(crate) fn map_article(row: &sqlx::sqlite::SqliteRow) -> AppResult<Article> {
         cover_node_id: row_opt_i64(row, "cover_node_id")?,
         cover_url: row_opt_string(row, "cover_url")?,
         category_id: row_opt_i64(row, "category_id")?,
-        visibility: crate::models::blog::Visibility::from_str_lossy(&row_string(row, "visibility")?),
+        visibility: crate::models::blog::Visibility::from_str_lossy(&row_string(
+            row,
+            "visibility",
+        )?),
         is_top: row_i64(row, "is_top")? != 0,
         view_count: row_i64(row, "view_count")?,
         published_at: crate::repositories::sqlx::row_opt_timestamp(row, "published_at")?,

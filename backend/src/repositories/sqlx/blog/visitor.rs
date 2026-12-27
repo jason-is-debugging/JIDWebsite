@@ -30,17 +30,15 @@ pub fn normalize_ip(raw: &str) -> String {
     };
 
     // IPv4：去掉每段的前导零。
-    if candidate.contains('.') && candidate.split('.').all(|s| s.chars().all(|c| c.is_ascii_digit())) {
+    if candidate.contains('.')
+        && candidate
+            .split('.')
+            .all(|s| s.chars().all(|c| c.is_ascii_digit()))
+    {
         let normalized = candidate
             .split('.')
             .map(|segment| segment.trim_start_matches('0'))
-            .map(|segment| {
-                if segment.is_empty() {
-                    "0"
-                } else {
-                    segment
-                }
-            })
+            .map(|segment| if segment.is_empty() { "0" } else { segment })
             .collect::<Vec<_>>()
             .join(".");
         return normalized;
@@ -161,7 +159,11 @@ pub fn visitor_hash(cookie_value: &str, ip_hash_hex: &str) -> String {
     hasher.update(cookie_value.as_bytes());
     hasher.update(b"|");
     hasher.update(ip_hash_hex.as_bytes());
-    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// 生成访客 cookie 值。**32 字节随机数的十六进制串（64 字符）**。

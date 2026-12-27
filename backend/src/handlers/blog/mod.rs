@@ -13,4 +13,5 @@
 pub mod admin_article;
 pub mod admin_taxonomy;
 pub mod guest;
+pub mod markdown_push;
 pub mod peer_ip;

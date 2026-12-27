@@ -62,9 +62,16 @@ async fn migration_0006_blog_core_is_reversible() {
     assert!(table_exists(&app, "category").await);
     assert!(table_exists(&app, "tag").await);
 
-    run_down(&app, include_str!("../migrations/sqlite/0006_blog_core.down.sql")).await;
+    run_down(
+        &app,
+        include_str!("../migrations/sqlite/0006_blog_core.down.sql"),
+    )
+    .await;
 
-    assert!(!table_exists(&app, "article").await, "回滚后 article 应当消失");
+    assert!(
+        !table_exists(&app, "article").await,
+        "回滚后 article 应当消失"
+    );
     assert!(!table_exists(&app, "category").await);
     assert!(!table_exists(&app, "tag").await);
 }

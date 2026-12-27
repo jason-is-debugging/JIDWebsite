@@ -7,7 +7,7 @@ use sqlx::SqlitePool;
 use crate::config::Config;
 use crate::services::{
     auth::AuthService, blog::BlogService, config_service::SiteConfigService, drive::DriveService,
-    setup::SetupService,
+    media_ref::MediaRefService, setup::SetupService,
 };
 
 /// 全局应用状态。
@@ -32,13 +32,15 @@ impl AppState {
     pub fn new(pool: SqlitePool, config: Config) -> Self {
         let setup = SetupService::new(pool.clone());
         let auth = AuthService::new(pool.clone(), config.clone());
+        let media_ref = MediaRefService::new(pool.clone());
         let drive = DriveService::new(
             pool.clone(),
             config.storage_dir.clone(),
             config.drive_upload_max_size,
+            media_ref.clone(),
         );
         // 站点配置要解析 Logo 的网盘节点引用 —— 依赖 drive 服务。
-        let site_config = SiteConfigService::new(pool.clone(), drive.clone());
+        let site_config = SiteConfigService::new(pool.clone(), drive.clone(), media_ref.clone());
 
         // 博客服务。FTS5 可用性在这里探测。
         //
@@ -50,11 +52,13 @@ impl AppState {
         //    在 `current_thread` 运行时里会直接 panic）。
         let fts_available = probe_fts5_blocking(&pool);
 
+        let media_ref = MediaRefService::new(pool.clone());
         let blog = BlogService::new(
             pool.clone(),
             fts_available,
             config.visitor_salt.clone(),
             config.trusted_proxies.clone(),
+            media_ref.clone(),
         );
 
         Self {

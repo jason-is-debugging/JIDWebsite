@@ -28,11 +28,13 @@ use crate::error::{AppError, AppResult, ErrorCode};
 use crate::models::drive::{DriveNode, DriveNodeId, DriveNodeKind};
 use crate::repositories::sqlx::SqlxDriveRepository;
 use crate::services::drive_storage;
+use crate::services::media_ref::MediaRefService;
 
 mod admin_read;
 mod admin_write;
 mod guest;
 mod permission;
+pub mod stage4;
 pub mod types;
 mod upload;
 
@@ -49,14 +51,22 @@ pub struct DriveService {
     storage_dir: PathBuf,
     /// 单文件大小上限（字节）。
     max_upload_bytes: usize,
+    /// 媒体引用服务（删除保护、详情引用数、下载计数）。
+    media_ref: MediaRefService,
 }
 
 impl DriveService {
-    pub fn new(pool: SqlitePool, storage_dir: PathBuf, max_upload_bytes: usize) -> Self {
+    pub fn new(
+        pool: SqlitePool,
+        storage_dir: PathBuf,
+        max_upload_bytes: usize,
+        media_ref: MediaRefService,
+    ) -> Self {
         Self {
             pool,
             storage_dir,
             max_upload_bytes,
+            media_ref,
         }
     }
 
@@ -78,6 +88,11 @@ impl DriveService {
     /// 单文件大小上限。
     pub fn max_upload_bytes(&self) -> usize {
         self.max_upload_bytes
+    }
+
+    /// 媒体引用服务。
+    pub fn media_ref(&self) -> &MediaRefService {
+        &self.media_ref
     }
 
     /// 确保根节点与存储根存在。启动时调用。

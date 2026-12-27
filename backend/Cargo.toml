@@ -10,6 +10,10 @@ rust-version = "1.80"
 name = "reset-admin"
 path = "src/bin/reset_admin.rs"
 
+[[bin]]
+name = "jid-inspect"
+path = "src/bin/jid_inspect.rs"
+
 [dependencies]
 # HTTP 框架与运行时
 axum = { version = "0.8", features = ["macros", "multipart"] }

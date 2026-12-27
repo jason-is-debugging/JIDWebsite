@@ -4,18 +4,16 @@
 //! 版本检查与写入原子化。版本不匹配 → `40005` + `409`。
 
 use crate::error::{AppError, AppResult, ErrorCode};
-use crate::models::blog::{
-    BatchAction, Visibility,
-};
+use crate::models::blog::{BatchAction, Visibility};
 use crate::repositories::sqlx::blog::common;
 
+use super::admin_article_types::{
+    BatchParams, CreateArticleParams, CreatedArticle, UpdateArticleParams,
+};
 use super::cover::resolve_article_cover;
 use super::slug;
-use super::admin_article_types::{BatchParams, CreateArticleParams, CreatedArticle, UpdateArticleParams};
 use super::types::*;
-use super::{
-    batch_too_large, content_modified, slug_conflict, BlogService, MAX_BATCH_ARTICLES,
-};
+use super::{batch_too_large, content_modified, slug_conflict, BlogService, MAX_BATCH_ARTICLES};
 
 impl BlogService {
     /// 后台文章列表。
@@ -64,10 +62,7 @@ impl BlogService {
     }
 
     /// 创建文章。
-    pub async fn create_article(
-        &self,
-        params: CreateArticleParams,
-    ) -> AppResult<CreatedArticle> {
+    pub async fn create_article(&self, params: CreateArticleParams) -> AppResult<CreatedArticle> {
         let repo = self.repo();
 
         // 标题不能为空。
@@ -143,6 +138,15 @@ impl BlogService {
         };
 
         let id = repo.insert_article(&new).await?;
+
+        self.media_ref
+            .sync_article(
+                id,
+                &params.content_md,
+                params.cover_node_id,
+                params.cover_url.as_deref(),
+            )
+            .await?;
 
         // 同步标签集合。
         if !tag_ids.is_empty() {
@@ -246,6 +250,15 @@ impl BlogService {
             common::sync_article_tags(&self.pool, id, &ids).await?;
         }
 
+        self.media_ref
+            .sync_article(
+                id,
+                &article.content_md,
+                article.cover_node_id,
+                article.cover_url.as_deref(),
+            )
+            .await?;
+
         let cover = resolve_article_cover(
             &self.pool,
             article.cover_node_id,
@@ -268,6 +281,9 @@ impl BlogService {
         self.require_article(id).await?;
 
         let deleted = repo.delete_article(id).await?;
+        if deleted {
+            self.media_ref().remove_article(id).await?;
+        }
         Ok(OperationResult {
             success: deleted,
             affected: if deleted { 1 } else { 0 },
@@ -316,14 +332,15 @@ impl BlogService {
 
         let affected = match params.action {
             BatchAction::Delete => {
-                repo.delete_articles(&existing).await?
+                let affected = repo.delete_articles(&existing).await?;
+                for id in &existing {
+                    self.media_ref().remove_article(*id).await?;
+                }
+                affected
             }
             BatchAction::SetVisibility => {
                 let visibility = params.visibility.ok_or_else(|| {
-                    AppError::business_with(
-                        ErrorCode::ValidationFailed,
-                        "缺少目标可见性",
-                    )
+                    AppError::business_with(ErrorCode::ValidationFailed, "缺少目标可见性")
                 })?;
                 let updated = repo.batch_set_visibility(&existing, visibility).await?;
                 updated.len() as i64
@@ -335,7 +352,8 @@ impl BlogService {
                         return Err(AppError::business(ErrorCode::CategoryNotFound));
                     }
                 }
-                repo.batch_set_category(&existing, params.category_id).await?
+                repo.batch_set_category(&existing, params.category_id)
+                    .await?
             }
             BatchAction::SetTags => {
                 let ids = params.tag_ids.clone().unwrap_or_default();

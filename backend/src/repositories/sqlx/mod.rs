@@ -23,10 +23,11 @@ mod site_config;
 
 pub use site_config::SqlxSiteConfigRepository;
 
-mod drive;
+pub mod drive;
 
 pub use drive::{
-    DriveNodeWithPermission, NewDriveNode, PermissionResolution, SqlxDriveRepository, SubtreeStats,
+    DriveNodeWithPermission, HomeFile, NewDriveNode, PermissionResolution, SearchHit, SearchRole,
+    SqlxDriveRepository, SubtreeStats,
 };
 
 pub mod blog;
@@ -35,6 +36,10 @@ pub use blog::{
     AdminArticleListQuery, ArticleListQuery, NewArticle, NewCategory, NewTag, SearchQuery,
     SqlxBlogRepository, UpdateArticle, UpdateCategory, UpdateTag, VisibilityCounts,
 };
+
+mod media_ref;
+
+pub use media_ref::{MediaRefWithTitle, SqlxMediaRefRepository};
 
 /// 从任意一行取字符串字段。
 pub(super) fn row_string(row: &SqliteRow, col: &str) -> AppResult<String> {
