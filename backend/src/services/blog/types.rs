@@ -11,6 +11,17 @@ use crate::models::blog::{
 };
 
 /// 分页信息。
+///
+/// ⚠️ **阶段三的列表响应不用这个嵌套结构** —— 直接把三个字段平铺到响应里
+///    （见下方 `ArticleListResponse` 等）。
+///
+///    阶段一契约 §1.4 已经定义了「分页响应统一结构」是**平铺**的
+///    `{items, total, page, page_size}`，阶段二也一直用它。
+///    阶段三初版另起了一套嵌套的 `pagination` —— 等于同一站点两种分页口径，
+///    前端得为博客单独写一套适配。已改回平铺口径。
+///
+/// 这个类型保留下来是因为 `total_pages` 在别处要用（前端自己算也行，
+/// 但后端也算了一份，删了要改更多地方）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PageInfo {
     pub page: i64,
@@ -37,6 +48,22 @@ impl PageInfo {
     }
 }
 
+/// 分类引用 —— 文章上挂的分类。
+///
+/// **为什么用嵌套对象而不是三个平铺字段**（契约 §2.3）：
+/// 平铺的话每个响应体里都要带 `category_id` / `category_name` / `category_slug`
+/// 三个字段，而「无分类」时这三个都得是 null —— 表达力一样但噪音大。
+/// 嵌套后「无分类」就是一个 `category: null`。
+///
+/// ⚠️ **请求参数仍然用平铺的 `category_id`** —— 那不是同一个东西，
+///    那是「要挂到哪个分类」的输入，不是「当前挂着哪个分类」的输出。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CategoryRef {
+    pub id: CategoryId,
+    pub name: String,
+    pub slug: String,
+}
+
 /// 文章摘要（列表里的条目）。
 ///
 /// **不含 `content_md`** —— 列表页不需要正文。
@@ -50,9 +77,8 @@ pub struct ArticleBrief {
     pub cover_url: Option<String>,
     /// 封面节点 ID。**节点挂了也保留原值**（不自动清空）。
     pub cover_node_id: Option<i64>,
-    pub category_id: Option<CategoryId>,
-    pub category_name: Option<String>,
-    pub category_slug: Option<String>,
+    /// 所属分类。无分类时为 `null`。
+    pub category: Option<CategoryRef>,
     pub tags: Vec<TagBrief>,
     pub visibility: Visibility,
     pub is_top: bool,
@@ -74,9 +100,8 @@ pub struct ArticleDetail {
     pub cover_node_id: Option<i64>,
     /// 存储层的外部地址（管理员手填的）。与 `cover_url` 是两回事。
     pub cover_external_url: Option<String>,
-    pub category_id: Option<CategoryId>,
-    pub category_name: Option<String>,
-    pub category_slug: Option<String>,
+    /// 所属分类。无分类时为 `null`。
+    pub category: Option<CategoryRef>,
     pub tags: Vec<TagBrief>,
     pub visibility: Visibility,
     pub is_top: bool,
@@ -90,6 +115,12 @@ pub struct ArticleDetail {
     pub published_at: Option<chrono::DateTime<chrono::Utc>>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
+    /// 上一篇（按发布时间相邻）。契约 B-47。
+    ///
+    /// **放在详情响应里是为了少一次往返** —— 独立�� `/neighbors` 接口仍保留。
+    pub prev: Option<ArticleNeighborBrief>,
+    /// 下一篇（按发布时间相邻）。契约 B-47。
+    pub next: Option<ArticleNeighborBrief>,
 }
 
 /// 后台侧文章详情。含封面异常提示。
@@ -141,10 +172,18 @@ pub struct AdminCategoryDetail {
 }
 
 /// 访客侧文章列表。
+///
+/// **分页字段平铺**（阶段一契约 §1.4 的统一结构）：
+/// `{items, total, page, page_size}`。不嵌套 `pagination`。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ArticleListResponse {
     pub items: Vec<ArticleBrief>,
-    pub pagination: PageInfo,
+    /// **数据库层过滤后**的总数，不是过滤前的。
+    pub total: i64,
+    /// 当前页码，从 1 开始。
+    pub page: i64,
+    /// 每页条数。
+    pub page_size: i64,
 }
 
 /// 访客侧分类列表。
@@ -166,7 +205,10 @@ pub struct TagCloudResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SearchResponse {
     pub items: Vec<ArticleBrief>,
-    pub pagination: PageInfo,
+    /// 分页字段平铺（阶段一契约 §1.4）。
+    pub total: i64,
+    pub page: i64,
+    pub page_size: i64,
     /// `fts5` 或 `like`。前端据此提示"当前为模糊匹配模式"。
     pub search_mode: String,
     /// 关键词回显。
@@ -192,7 +234,10 @@ pub struct ArticleNeighborBrief {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminArticleListResponse {
     pub items: Vec<ArticleBrief>,
-    pub pagination: PageInfo,
+    /// 分页字段平铺（阶段一契约 §1.4）。
+    pub total: i64,
+    pub page: i64,
+    pub page_size: i64,
     /// 可见性角标。**不受筛选条件影响**。
     pub counts: VisibilityCountPayload,
 }

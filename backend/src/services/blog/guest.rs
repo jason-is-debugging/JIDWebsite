@@ -61,14 +61,23 @@ impl BlogService {
 
         Ok(ArticleListResponse {
             items,
-            pagination: PageInfo::new(params.page, params.page_size, total),
+            total,
+            page: params.page,
+            page_size: params.page_size,
         })
     }
 
     /// 访客侧文章详情（按 ID 或 slug）。
     ///
     /// **私有 / 草稿 / 不存在 → 全部 404**，错误文案完全一样。
-    pub async fn guest_article_detail(&self, id_or_slug: &str) -> AppResult<ArticleDetail> {
+    ///
+    /// `category_slug` 不为空时，相邻文章只在**该分类内**找
+    /// （从分类筛选页进详情页的场景）。为空时按文章自身的分类找。
+    pub async fn guest_article_detail(
+        &self,
+        id_or_slug: &str,
+        category_slug: Option<&str>,
+    ) -> AppResult<ArticleDetail> {
         let repo = self.repo();
 
         // 纯数字按 ID 查，否则按 slug 查。
@@ -80,7 +89,7 @@ impl BlogService {
         };
 
         let article = found.ok_or_else(article_not_visible)?;
-        self.to_article_detail(&article).await
+        self.to_article_detail(&article, category_slug, true).await
     }
 
     /// 访客侧分类列表（含公开文章数）。
@@ -159,41 +168,8 @@ impl BlogService {
 
         let article = found.ok_or_else(article_not_visible)?;
 
-        // 草稿 / 未公开的文章没有 `published_at` —— 没有相邻可查。
-        let Some(published_at) = article.published_at else {
-            return Ok(NeighborArticles {
-                prev: None,
-                next: None,
-            });
-        };
-
-        let published_str = crate::db::time::format_timestamp(published_at);
-
-        // 分类限定：只在指定分类内找相邻。
-        let category_id = match &category_slug {
-            Some(slug) => repo.find_category_by_slug(slug).await?.map(|c| c.id),
-            None => article.category_id,
-        };
-
-        let prev = repo
-            .find_prev_article(&published_str, article.id, category_id, false)
-            .await?;
-        let next = repo
-            .find_next_article(&published_str, article.id, category_id, false)
-            .await?;
-
-        Ok(NeighborArticles {
-            prev: prev.map(|n| ArticleNeighborBrief {
-                id: n.id,
-                title: n.title,
-                slug: n.slug,
-            }),
-            next: next.map(|n| ArticleNeighborBrief {
-                id: n.id,
-                title: n.title,
-                slug: n.slug,
-            }),
-        })
+        let neighbors = self.neighbors_of(&article, category_slug.as_deref()).await?;
+        Ok(neighbors)
     }
 
     // ---- 内部转换 ----
@@ -244,7 +220,12 @@ impl BlogService {
 
             let category = article
                 .category_id
-                .and_then(|cid| category_map.get(&cid).cloned());
+                .and_then(|cid| category_map.get(&cid).cloned())
+                .map(|(name, slug)| CategoryRef {
+                    id: article.category_id.unwrap_or_default(),
+                    name,
+                    slug,
+                });
 
             out.push(ArticleBrief {
                 id: article.id,
@@ -253,9 +234,7 @@ impl BlogService {
                 summary: article.summary.clone(),
                 cover_url: cover.cover_url,
                 cover_node_id: article.cover_node_id,
-                category_id: article.category_id,
-                category_name: category.as_ref().map(|(n, _)| n.clone()),
-                category_slug: category.as_ref().map(|(_, s)| s.clone()),
+                category,
                 tags: tags
                     .into_iter()
                     .map(|t| TagBrief {
@@ -280,7 +259,21 @@ impl BlogService {
     }
 
     /// 文章 → 详情。
-    pub(crate) async fn to_article_detail(&self, article: &Article) -> AppResult<ArticleDetail> {
+    ///
+    /// ⚠️ **带 prev / next**（契约 B-47）—— 相邻信息放在详情响应里，
+    ///    少一次往返。独立的 `/neighbors` 接口仍然保留（前端可能需要刷新相邻）。
+    ///
+    /// `category_slug` 不为空时，相邻只在**该分类内**找；
+    /// 为空时按文章自身的分类找（无分类的则是全局相邻）。
+    ///
+    /// `with_neighbors = false` 时**跳过相邻查询** —— 后台详情用不上，
+    /// 少两次数据库往返。
+    pub(crate) async fn to_article_detail(
+        &self,
+        article: &Article,
+        category_slug: Option<&str>,
+        with_neighbors: bool,
+    ) -> AppResult<ArticleDetail> {
         let repo = self.repo();
         let cover = resolve_article_cover(
             &self.pool,
@@ -297,8 +290,21 @@ impl BlogService {
             .unwrap_or_default();
 
         let category = match article.category_id {
-            Some(cid) => repo.find_category(cid).await?.map(|c| (c.name, c.slug)),
+            Some(cid) => repo.find_category(cid).await?.map(|c| CategoryRef {
+                id: c.id,
+                name: c.name,
+                slug: c.slug,
+            }),
             None => None,
+        };
+
+        let neighbors = if with_neighbors {
+            self.neighbors_of(article, category_slug).await?
+        } else {
+            NeighborArticles {
+                prev: None,
+                next: None,
+            }
         };
 
         Ok(ArticleDetail {
@@ -310,9 +316,7 @@ impl BlogService {
             cover_url: cover.cover_url,
             cover_node_id: article.cover_node_id,
             cover_external_url: article.cover_url.clone(),
-            category_id: article.category_id,
-            category_name: category.as_ref().map(|(n, _)| n.clone()),
-            category_slug: category.as_ref().map(|(_, s)| s.clone()),
+            category,
             tags: tags
                 .into_iter()
                 .map(|t| TagBrief {
@@ -333,6 +337,75 @@ impl BlogService {
             published_at: article.published_at,
             created_at: article.created_at,
             updated_at: article.updated_at,
+            prev: neighbors.prev,
+            next: neighbors.next,
+        })
+    }
+
+    /// 取相邻文章。
+    ///
+    /// 抽出来是因为详情接口与 `/neighbors` 接口要用**同一套**逻辑 ——
+    /// 两处各写一份，迟早会算出不同的结果。
+    ///
+    /// `category_slug` 不为空时只在该分类内找；为空时按文章自身的分类找
+    /// （文章本身无分类 → 全局相邻）。
+    async fn neighbors_of(
+        &self,
+        article: &Article,
+        category_slug: Option<&str>,
+    ) -> AppResult<NeighborArticles> {
+        let repo = self.repo();
+
+        // 草稿 / 未公开的文章没有 `published_at` —— 没有相邻可查。
+        let Some(published_at) = article.published_at else {
+            return Ok(NeighborArticles {
+                prev: None,
+                next: None,
+            });
+        };
+        let published_str = crate::db::time::format_timestamp(published_at);
+
+        // 分类限定：只在指定分类内找相邻。
+        //
+        // ⚠️ **显式给了 category 但这个分类不存在 → 没有相邻**，
+        //    不能回退成全局相邻。
+        //
+        //    理由：调用方明确说了「我要同分类的邻居」。
+        //    分类不存在时回退成全局相邻 = 静默忽略调用方的限定，
+        //    前端会显示一个用户没要求的「上一篇」。
+        //
+        //    这与 B-45（未知分类返回空列表而不是 404）是同一个口径。
+        let category_id = match category_slug {
+            Some(slug) => match repo.find_category_by_slug(slug).await? {
+                Some(c) => Some(c.id),
+                None => {
+                    return Ok(NeighborArticles {
+                        prev: None,
+                        next: None,
+                    })
+                }
+            },
+            None => article.category_id,
+        };
+
+        let prev = repo
+            .find_prev_article(&published_str, article.id, category_id, false)
+            .await?;
+        let next = repo
+            .find_next_article(&published_str, article.id, category_id, false)
+            .await?;
+
+        Ok(NeighborArticles {
+            prev: prev.map(|n| ArticleNeighborBrief {
+                id: n.id,
+                title: n.title,
+                slug: n.slug,
+            }),
+            next: next.map(|n| ArticleNeighborBrief {
+                id: n.id,
+                title: n.title,
+                slug: n.slug,
+            }),
         })
     }
 }

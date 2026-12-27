@@ -255,6 +255,10 @@ const overLimit = computed(() => charCount.value > props.maxLength)
 
 function onLayoutChange(value: string | number | boolean | undefined): void {
   if (value === 'write' || value === 'preview' || value === 'split') {
+    // ⚠️ **移动端不接受「并排」** —— 按钮已经隐藏了，
+    //    这里再挡一道是为了防住「布局从桌面切到移动端时」
+    //    遗留的 split 状态（CSS 会强制单列，视觉上等于只写）。
+    if (value === 'split' && props.mobile) return
     currentLayout.value = value
     emit('update:layout', value)
   }
@@ -293,7 +297,13 @@ function onLayoutChange(value: string | number | boolean | undefined): void {
         >
           <el-radio-button value="write">只写</el-radio-button>
           <el-radio-button value="preview">只预览</el-radio-button>
-          <el-radio-button value="split">并排</el-radio-button>
+          <!--
+            ⚠️ **移动端不渲染「并排」** ——
+               375px 下每半只有 ~187px，CSS 又强制单列，
+               点它看起来什么都没变 —— **误导性 UI**。
+               给一个点了没区别的选项比不给更糟。
+          -->
+          <el-radio-button v-if="!mobile" value="split">并排</el-radio-button>
         </el-radio-group>
 
         <span

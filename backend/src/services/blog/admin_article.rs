@@ -30,7 +30,9 @@ impl BlogService {
 
         Ok(AdminArticleListResponse {
             items,
-            pagination: PageInfo::new(query.page, query.page_size, total),
+            total,
+            page: query.page,
+            page_size: query.page_size,
             counts: VisibilityCountPayload {
                 all: counts.all,
                 public: counts.public,
@@ -43,7 +45,9 @@ impl BlogService {
     /// 后台文章详情。
     pub async fn admin_article_detail(&self, id: i64) -> AppResult<AdminArticleDetail> {
         let article = self.require_article(id).await?;
-        let detail = self.to_article_detail(&article).await?;
+        // ⚠️ 后台详情**不算相邻** —— 后台是编辑视图，不显示上/下一篇。
+        //    用 `with_neighbors = false` 跳过那两次查询。
+        let detail = self.to_article_detail(&article, None, false).await?;
 
         // 封面异常提示。后台要看到问题，访客看不到。
         let cover = resolve_article_cover(
@@ -250,7 +254,8 @@ impl BlogService {
         .await?;
 
         Ok(AdminArticleDetail {
-            article: self.to_article_detail(&article).await?,
+            // 后台详情不查相邻 —— 编辑视图用不上，少两次数据库往返。
+            article: self.to_article_detail(&article, None, false).await?,
             cover_warning: cover.warning,
         })
     }

@@ -127,15 +127,19 @@ pub async fn list_articles(
 /// 访客侧文章详情。**私有 / 草稿 / 不存在一律 404**。
 ///
 /// **触发阅读量计数**（异步，不阻塞响应）。
+///
+/// `category` query 参数：给了就只在该分类内找相邻文章
+/// （从分类筛选页进详情页的场景）。不给则按文章自身的分类找。
 pub async fn article_detail(
     State(state): State<AppState>,
     Path(id_or_slug): Path<String>,
+    Query(query): Query<ArticleDetailQuery>,
     headers: HeaderMap,
     peer: PeerIp,
 ) -> Result<Response, AppError> {
     let data = state
         .blog_service()
-        .guest_article_detail(&id_or_slug)
+        .guest_article_detail(&id_or_slug, query.category.as_deref())
         .await?;
 
     // 触发计数。**异步执行，失败只记日志**（契约 §1.6）。
@@ -246,6 +250,17 @@ pub async fn search(
 #[derive(Debug, Deserialize)]
 pub struct NeighborQuery {
     /// 限定在某个分类内找相邻文章。
+    #[serde(default)]
+    pub category: Option<String>,
+}
+
+/// 文章详情的查询参数。
+#[derive(Debug, Deserialize)]
+pub struct ArticleDetailQuery {
+    /// 限定在某个分类内找相邻文章。
+    ///
+    /// 与 `NeighborQuery` 分开是因为**字段将来可能分化** ——
+    /// 详情接口以后可能加别的参数，而 `/neighbors` 不会。
     #[serde(default)]
     pub category: Option<String>,
 }

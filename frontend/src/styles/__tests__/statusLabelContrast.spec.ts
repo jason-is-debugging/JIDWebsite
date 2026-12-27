@@ -166,3 +166,43 @@ describe('状态标签对比度 —— WCAG AA 4.5:1', () => {
     expect(contrastRatio(token('color-blocked'), token('color-blocked-light-9'))).toBeLessThan(4.5)
   })
 })
+
+/**
+ * 阶段三 UI 稿补充的三处对比度
+ *
+ * | 场景 | 修前 | 修后 |
+ * | --- | --- | --- |
+ * | 保存状态「有未保存的修改」（白底） | `--color-warning` #E6A23C → **2.28:1** ❌ | `--color-private-on-light` #8A5A12 → **5.91:1** ✅ |
+ * | `.tag-color-danger` 文字（浅红底） | `--color-danger` #F56C6C → **~2.9:1** ❌ | `--color-text-primary` #303133 → **11.6:1** ✅ |
+ * | `.tag-cloud__tag--danger` 文字（白底） | `--color-danger` #F56C6C → **~3.1:1** ❌ | `--color-text-primary` #303133 → **11.6:1** ✅ |
+ *
+ * ⚠️ **保存状态这一处最要紧** —— 它是整个编辑器里最需要被看清的一个字，
+ *    却是全站对比度最差的一处。
+ */
+describe('阶段三 UI 稿 —— 三处补修的对比度', () => {
+  it('保存状态的「有未保存的修改」用 --color-private-on-light，在白底上 ≥ 4.5:1', () => {
+    const ratio = contrastRatio(token('color-private-on-light'), '#ffffff')
+    expect(ratio, `--color-private-on-light on #ffffff = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('⚠️ --color-warning 在白底上**不**达标 —— 这正是不能拿它当保存状态文字色的原因', () => {
+    const ratio = contrastRatio(token('color-warning'), '#ffffff')
+    expect(ratio, `--color-warning on #ffffff = ${ratio.toFixed(2)}:1`).toBeLessThan(4.5)
+  })
+
+  it('.tag-color-danger 的文字色（浅红底）≥ 4.5:1', () => {
+    const ratio = contrastRatio(token('color-text-primary'), token('color-danger-light-9'))
+    expect(ratio, `--color-text-primary on --color-danger-light-9 = ${ratio.toFixed(2)}:1`)
+      .toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('.tag-cloud__tag--danger 的文字色（白底）≥ 4.5:1', () => {
+    const ratio = contrastRatio(token('color-text-primary'), '#ffffff')
+    expect(ratio, `--color-text-primary on #ffffff = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('⚠️ --color-danger 在白底与浅红底上都**不**达标 —— 不能当文字色', () => {
+    expect(contrastRatio(token('color-danger'), '#ffffff')).toBeLessThan(4.5)
+    expect(contrastRatio(token('color-danger'), token('color-danger-light-9'))).toBeLessThan(4.5)
+  })
+})

@@ -38,9 +38,7 @@ function makeDetail(overrides: Partial<ArticleAdminDetail> = {}): ArticleAdminDe
     coverUrl: null,
     coverNodeId: null,
     coverExternalUrl: null,
-    categoryId: null,
-    categoryName: null,
-    categorySlug: null,
+    category: null,
     tags: [],
     visibility: 'draft',
     isTop: false,
@@ -48,6 +46,8 @@ function makeDetail(overrides: Partial<ArticleAdminDetail> = {}): ArticleAdminDe
     wordCount: 4,
     readingMinutes: 1,
     revision: 3,
+    prev: null,
+    next: null,
     publishedAt: null,
     createdAt: '',
     updatedAt: '',
@@ -112,7 +112,7 @@ describe('useArticleEditor —— 保存', () => {
     expect(req.revision).toBe(3)
   })
 
-  it('⚠️ 自动保存不带 visibility / summary / slug —— 不会意外发布', async () => {
+  it('⚠️ 自动保存不带 visibility —— 不会意外发布', async () => {
     const editor = useArticleEditor()
     await editor.load(7)
     editor.form.value.visibility = 'public'
@@ -123,12 +123,32 @@ describe('useArticleEditor —— 保存', () => {
 
     expect(updateArticle).toHaveBeenCalledTimes(1)
     const [, req] = updateArticle.mock.calls[0]
-    // ⚠️ 这三个字段**不能**出现在自动保存的请求里
+    // ⚠️ **visibility 不能出现** —— 自动保存把草稿改成公开等于意外发布
     expect(req.visibility).toBeUndefined()
-    expect(req.summary).toBeUndefined()
-    expect(req.slug).toBeUndefined()
     // 正文必须带上
     expect(req.contentMd).toBe('新正文')
+  })
+
+  it('⚠️ 自动保存带除 visibility 外的元信息 —— 元信息不存就是数据丢失', async () => {
+    const editor = useArticleEditor()
+    await editor.load(7)
+    editor.form.value.categoryId = 3
+    editor.form.value.tagIds = [1, 2]
+    editor.form.value.summary = '手写摘要'
+    editor.form.value.slug = 'my-slug'
+    editor.form.value.isTop = true
+    editor.contentMd.value = '新正文'
+
+    await editor.saveOnBlur()
+
+    const [, req] = updateArticle.mock.calls[0]
+    expect(req.categoryId).toBe(3)
+    expect(req.tagIds).toEqual([1, 2])
+    expect(req.summary).toBe('手写摘要')
+    expect(req.slug).toBe('my-slug')
+    expect(req.isTop).toBe(true)
+    // ⚠️ **visibility 仍然不带**
+    expect(req.visibility).toBeUndefined()
   })
 
   it('新建时先创建，拿到 id 后再建就是更新', async () => {
@@ -301,5 +321,142 @@ describe('useArticleEditor —— dirty 标记', () => {
     editor.markDirty()
     expect(editor.dirty.value).toBe(true)
     expect(editor.saveState.value).toBe('dirty')
+  })
+})
+
+/**
+ * ⚠️ **P1 —— 只改元信息时的数据丢失路径**
+ *
+ * ## 原来的 bug
+ *
+ * `form` 没有被 watch → 改分类 / 标签 / 可见性 / 封面 / 摘要 / 别名 / 置顶时
+ * `localVersion` 不变 → `markDirty()` 不触发 → 状态永远停在「已保存」。
+ * 管理员看到「已保存」就走了 → 元信息根本没提交到后端 → **丢数据**。
+ */
+describe('useArticleEditor —— P1 元信息改动', () => {
+  it('⚠️ 只改分类（不动正文）→ 状态变「有未保存的修改」', async () => {
+    const editor = useArticleEditor()
+    await editor.load(7)
+    expect(editor.saveState.value).toBe('saved')
+
+    // ⚠️ **只改分类，正文一个字没动**
+    editor.form.value.categoryId = 3
+
+    expect(editor.dirty.value).toBe(true)
+    expect(editor.saveState.value).toBe('dirty')
+  })
+
+  it('⚠️ 只改标签 → 状态变「有未保存的修改」', async () => {
+    const editor = useArticleEditor()
+    await editor.load(7)
+
+    editor.form.value.tagIds = [5, 6]
+
+    expect(editor.saveState.value).toBe('dirty')
+  })
+
+  it('⚠️ 只改可见性 → 状态变「有未保存的修改」', async () => {
+    const editor = useArticleEditor()
+    await editor.load(7)
+
+    editor.form.value.visibility = 'public'
+
+    expect(editor.saveState.value).toBe('dirty')
+  })
+
+  it('⚠️ 只改摘要 / 别名 / 封面 / 置顶 → 状态变「有未保存的修改」', async () => {
+    const editor = useArticleEditor()
+    await editor.load(7)
+
+    editor.form.value.summary = '新摘要'
+    expect(editor.saveState.value).toBe('dirty')
+
+    await editor.saveManually()
+    editor.form.value.slug = 'new-slug'
+    expect(editor.saveState.value).toBe('dirty')
+
+    await editor.saveManually()
+    editor.form.value.coverNodeId = 12
+    expect(editor.saveState.value).toBe('dirty')
+
+    await editor.saveManually()
+    editor.form.value.isTop = true
+    expect(editor.saveState.value).toBe('dirty')
+  })
+
+  it('⚠️ 自动保存的请求体带 categoryId，但不带 visibility', async () => {
+    const editor = useArticleEditor()
+    await editor.load(7)
+
+    // ⚠️ **只改分类，不动正文**
+    editor.form.value.categoryId = 3
+    editor.form.value.visibility = 'public'
+
+    await editor.saveOnBlur()
+
+    expect(updateArticle).toHaveBeenCalledTimes(1)
+    const [, req] = updateArticle.mock.calls[0]
+    // ⚠️ **分类必须带** —— 不带就存不进去
+    expect(req.categoryId).toBe(3)
+    // ⚠️ **可见性不带** —— 自动保存不该悄悄发布
+    expect(req.visibility).toBeUndefined()
+  })
+
+  it('⚠️ 加载已有文章不会误判成「有未保存的修改」', async () => {
+    const editor = useArticleEditor()
+    await editor.load(7)
+
+    // ⚠️ **load() 会整体替换 form** —— 不抑制 watch 的话加载完就是 dirty
+    expect(editor.dirty.value).toBe(false)
+    expect(editor.saveState.value).toBe('saved')
+  })
+
+  it('⚠️ 「载入最新」后也不会误判成「有未保存的修改」', async () => {
+    const editor = useArticleEditor()
+    await editor.load(7)
+    editor.form.value.categoryId = 3
+    expect(editor.dirty.value).toBe(true)
+
+    getAdminArticle.mockResolvedValueOnce(
+      makeDetail({ category: { id: 9, name: '其他', slug: 'other' }, revision: 5 }),
+    )
+    await editor.reloadLatest()
+
+    expect(editor.dirty.value).toBe(false)
+    expect(editor.saveState.value).toBe('saved')
+  })
+
+  it('⚠️ 元信息改了之后保存成功 → 判定「已保存」', async () => {
+    const editor = useArticleEditor()
+    await editor.load(7)
+    editor.form.value.categoryId = 3
+
+    await editor.saveManually()
+
+    // ⚠️ **「已保存」要反映元信息也存了** —— 只有一个版本号计数器
+    expect(editor.saveState.value).toBe('saved')
+    expect(editor.dirty.value).toBe(false)
+  })
+
+  it('⚠️ 保存期间又改了元信息 → 仍然是「有未保存的修改」', async () => {
+    const editor = useArticleEditor()
+    await editor.load(7)
+
+    let resolveUpdate: (v: ArticleAdminDetail) => void = () => {}
+    updateArticle.mockImplementationOnce(
+      () => new Promise<ArticleAdminDetail>((resolve) => { resolveUpdate = resolve }),
+    )
+
+    editor.form.value.categoryId = 3
+    const saving = editor.saveManually()
+
+    // 保存还在飞 —— 用户又改了分类
+    editor.form.value.categoryId = 7
+
+    resolveUpdate(makeDetail({ revision: 4 }))
+    await saving
+
+    expect(editor.saveState.value).toBe('dirty')
+    expect(editor.dirty.value).toBe(true)
   })
 })

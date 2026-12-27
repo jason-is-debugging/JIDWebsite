@@ -33,9 +33,7 @@ function makeArticle(overrides: Partial<Article> = {}): Article {
     summary: '这是摘要',
     coverUrl: null,
     coverNodeId: null,
-    categoryId: null,
-    categoryName: null,
-    categorySlug: null,
+    category: null,
     tags: [],
     visibility: 'public',
     isTop: false,
@@ -134,9 +132,7 @@ describe('ArticleCard —— 分类与标签', () => {
     const wrapper = mount(ArticleCard, {
       props: {
         article: makeArticle({
-          categoryId: 1,
-          categoryName: '技术',
-          categorySlug: 'tech',
+          category: { id: 1, name: '技术', slug: 'tech' },
           tags: [{ id: 5, name: 'Rust', slug: 'rust', color: 'primary', articleCount: 3 }],
         }),
       },

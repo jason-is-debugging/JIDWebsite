@@ -197,7 +197,12 @@ function onModeChange(value: string | number | boolean | undefined): void {
 
 .tag-cloud__tag--danger {
   border-color: var(--color-danger);
-  color: var(--color-danger);
+  /*
+   * ⚠️ **文字色不用 `--color-danger`** ——
+   *    #F56C6C 在白底上只有 ~3.1:1，低于 4.5:1。
+   *    边框保留红色（色相语义还在），文字换成深色。
+   */
+  color: var(--color-text-primary);
 }
 
 .tag-cloud__tag--info {

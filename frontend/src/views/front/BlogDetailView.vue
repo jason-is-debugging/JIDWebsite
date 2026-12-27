@@ -25,8 +25,15 @@ import type { HeadingAnchor } from '@/types/markdown'
 const route = useRoute()
 const router = useRouter()
 
-/** 移动端判定 —— <768px */
-const isMobile = useMediaQuery('(max-width: 767px)')
+/**
+ * 窄屏判定 —— **<1024px**
+ *
+ * ⚠️ **不是 767px** —— 原实现 768~1023px 之间还留着 200px 的侧栏，
+ *    而正文行宽 720px + 200px + 间距已经超出可用宽度 → 正文被挤到溢出。
+ *    平板宽度下三栏（正文 + 目录 + 留白）放不下，
+ *    移动端方案的生效断点提前到 1024px。
+ */
+const isCompact = useMediaQuery('(max-width: 1023px)')
 
 /** 文章详情 */
 const article = ref<ArticleDetail | null>(null)
@@ -196,6 +203,26 @@ watch(slug, (value) => {
           />
 
           <!--
+            ⚠️ **窄屏目录条在正文上方，不是文章末尾** ——
+               原来的按钮在 `<article>` 之后，读者必须滚到文章末尾才看得到，
+               长文里等于没有目录。改成元信息之后的粘性行内条，
+               滚动时一直可见。
+               标题数 < 2 时不渲染 —— 一个标题的目录是噪声。
+          -->
+          <button
+            v-if="isCompact && headings.length > 1"
+            type="button"
+            class="blog-detail-view__toc-bar"
+            @click="tocDrawerVisible = true"
+          >
+            <span class="blog-detail-view__toc-bar-label">
+              <el-icon><Menu /></el-icon>
+              目录
+            </span>
+            <span class="blog-detail-view__toc-bar-count">{{ headings.length }} 节</span>
+          </button>
+
+          <!--
             ⚠️ **目录数据源** —— `ready` 事件吐出的 headings
             ⚠️ **正文渲染走 MarkdownView** —— 一套渲染组件基线
           -->
@@ -238,18 +265,20 @@ watch(slug, (value) => {
           </nav>
         </article>
 
-        <!-- 桌面端侧边目录 -->
-        <aside v-if="!isMobile" class="blog-detail-view__toc">
+        <!-- 桌面端侧边目录 —— 窄屏用行内目录条 + 底部抽屉 -->
+        <aside v-if="!isCompact" class="blog-detail-view__toc">
           <ArticleToc :headings="headings" :active-id="activeId" @navigate="handleTocNavigate" />
         </aside>
       </div>
 
-      <!-- 移动端目录按钮 -->
-      <div v-if="isMobile && headings.length > 0" class="blog-detail-view__toc-mobile">
-        <el-button @click="tocDrawerVisible = true">目录</el-button>
-      </div>
-
-      <el-drawer v-if="isMobile" v-model="tocDrawerVisible" title="目录" direction="btt" size="60%">
+      <!-- 窄屏底部抽屉 —— 60% 高，单手可达 -->
+      <el-drawer
+        v-if="isCompact"
+        v-model="tocDrawerVisible"
+        title="目录"
+        direction="btt"
+        size="60%"
+      >
         <ArticleToc :headings="headings" :active-id="activeId" @navigate="handleTocNavigate" />
       </el-drawer>
     </template>
@@ -309,17 +338,58 @@ watch(slug, (value) => {
 
 .blog-detail-view__toc {
   flex-shrink: 0;
-  width: 240px;
+  width: var(--layout-filter-width);
   position: sticky;
   top: calc(var(--layout-header-height) + var(--space-4));
   max-height: calc(100vh - var(--layout-header-height) - var(--space-6));
   overflow-y: auto;
 }
 
-.blog-detail-view__toc-mobile {
+/**
+ * ⚠️ **窄屏目录条** —— 正文上方、元信息之后，粘性。
+ *
+ * 位置是这一条的全部意义：读者不用滚到文章末尾就能开目录。
+ */
+.blog-detail-view__toc-bar {
   display: flex;
-  justify-content: center;
-  padding-top: var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-regular);
+  font-size: var(--font-size-caption);
+  text-align: left;
+  cursor: pointer;
+  position: sticky;
+  top: var(--layout-header-height);
+  z-index: 20;
+  box-shadow: var(--shadow-1);
+}
+
+.blog-detail-view__toc-bar:hover {
+  border-color: var(--color-primary-light-5);
+}
+
+.blog-detail-view__toc-bar:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.blog-detail-view__toc-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+
+.blog-detail-view__toc-bar-count {
+  font-size: var(--font-size-micro);
+  color: var(--color-text-secondary);
 }
 
 /* 上一篇 / 下一篇 */
@@ -427,13 +497,20 @@ watch(slug, (value) => {
   }
 }
 
+/**
+ * ⚠️ **窄屏断点是 1024px，不是 768px** ——
+ *    768~1023px 之间三栏（正文 720px + 目录 200px + 间距）放不下，
+ *    正文会被挤到溢出。所以窄屏方案提前到 1024px 生效。
+ */
+@media (max-width: 1023px) {
+  .blog-detail-view__body {
+    flex-direction: column;
+  }
+}
+
 @media (max-width: 767px) {
   .blog-detail-view {
     padding: var(--space-4) var(--space-4) var(--space-6);
-  }
-
-  .blog-detail-view__body {
-    flex-direction: column;
   }
 
   .article-neighbors {

@@ -6,9 +6,14 @@ import type { TagColor } from '@/types/enums'
  *
  * ⚠️ **封闭枚举，不是自由取色** —— 数据库里有 CHECK 约束，
  *    不会有前端渲染不出来的颜色。
+ *
+ * ⚠️ **用下拉而不是色块网格** ——
+ *    ① 6 个预设色用文字列表展示最清楚 —— 每个选项显示「色块 + 色名」，
+ *       不需要靠眼睛比色；
+ *    ② 色块网格在 375px 移动端不好点，且没有文字标签
+ *       → 违反「不能只靠颜色」；
+ *    ③ 后端 `TagColor` 是枚举（6 个固定值），自由取色超出数据模型。
  */
-
-/** 六个预设色 */
 const COLORS: { value: TagColor; label: string }[] = [
   { value: 'default', label: '默认' },
   { value: 'primary', label: '主色' },
@@ -26,63 +31,49 @@ defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: TagColor]
 }>()
+
+/** 选中的颜色名 —— 下拉的显示文本 */
+function onChange(value: string | number | boolean | undefined): void {
+  if (typeof value !== 'string') return
+  const hit = COLORS.find((c) => c.value === value)
+  if (hit === undefined) return
+  emit('update:modelValue', hit.value)
+}
 </script>
 
 <template>
-  <div class="tag-color-picker" role="radiogroup" aria-label="标签颜色">
-    <button
-      v-for="c in COLORS"
-      :key="c.value"
-      type="button"
-      class="tag-color-picker__swatch"
-      :class="[
-        `tag-color-picker__swatch--${c.value}`,
-        { 'tag-color-picker__swatch--active': modelValue === c.value },
-      ]"
-      role="radio"
-      :aria-checked="modelValue === c.value"
-      :aria-label="c.label"
-      :title="c.label"
-      @click="emit('update:modelValue', c.value)"
-    />
-  </div>
+  <el-select
+    :model-value="modelValue"
+    class="tag-color-picker"
+    @update:model-value="onChange"
+  >
+    <el-option v-for="c in COLORS" :key="c.value" :value="c.value" :label="c.label">
+      <!-- ⚠️ **色块 + 色名** —— 色块只是辅助，色名才是可读信息 -->
+      <span class="tag-color-picker__option">
+        <span class="tag-color-picker__swatch" :class="`tag-color-picker__swatch--${c.value}`" />
+        <span>{{ c.label }}</span>
+      </span>
+    </el-option>
+  </el-select>
 </template>
 
 <style scoped>
 .tag-color-picker {
-  display: flex;
+  width: 100%;
+}
+
+.tag-color-picker__option {
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-2);
-  flex-wrap: wrap;
 }
 
 .tag-color-picker__swatch {
-  width: 28px;
-  height: 28px;
-  border: 2px solid transparent;
+  display: inline-block;
+  width: 14px;
+  height: 14px;
   border-radius: var(--radius-sm);
-  background-color: var(--color-info-light-9);
-  cursor: pointer;
-  transition:
-    border-color var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
-}
-
-.tag-color-picker__swatch:hover {
-  transform: scale(1.08);
-}
-
-.tag-color-picker__swatch:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-
-/*
- * 选中态 —— **不只靠颜色**：加粗边框 + 内圈。
- * 颜色本身对色觉障碍用户不可靠。
- */
-.tag-color-picker__swatch--active {
-  border-color: var(--color-text-primary);
-  box-shadow: inset 0 0 0 2px var(--color-bg-surface);
+  border: 1px solid var(--color-border);
 }
 
 .tag-color-picker__swatch--default {

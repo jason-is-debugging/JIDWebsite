@@ -65,6 +65,9 @@ import {
   ElTree,
   ElTreeSelect,
   ElUpload,
+  ElDropdown,
+  ElDropdownMenu,
+  ElDropdownItem,
 } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import type { App } from 'vue'
@@ -113,6 +116,7 @@ import {
   Calendar,
   ChatDotRound,
   ChatLineSquare,
+  CircleCheck,
   CircleClose,
   Clock,
   Collection,
@@ -129,6 +133,7 @@ import {
   Loading,
   Lock,
   Memo,
+  Menu,
   Message,
   Minus,
   Picture,
@@ -153,6 +158,7 @@ import {
   VideoCamera,
   View,
   Warning,
+  WarningFilled,
 } from '@element-plus/icons-vue'
 // 函数式 API（ElMessage / ElMessageBox）按需 import 时会自动带对应样式，
 // 这里不用额外注册 —— 它们不是组件。
@@ -186,6 +192,7 @@ import 'element-plus/theme-chalk/el-checkbox.css'
 import 'element-plus/theme-chalk/el-dialog.css'
 import 'element-plus/theme-chalk/el-divider.css'
 import 'element-plus/theme-chalk/el-drawer.css'
+import 'element-plus/theme-chalk/el-dropdown.css'
 import 'element-plus/theme-chalk/el-empty.css'
 import 'element-plus/theme-chalk/el-form.css'
 import 'element-plus/theme-chalk/el-form-item.css'
@@ -240,6 +247,9 @@ const COMPONENTS = [
   ElTree,
   ElTreeSelect,
   ElUpload,
+  ElDropdown,
+  ElDropdownMenu,
+  ElDropdownItem,
 ]
 
 /**
@@ -259,6 +269,7 @@ const ICON_COMPONENTS = [
   Calendar,
   ChatDotRound,
   ChatLineSquare,
+  CircleCheck,
   CircleClose,
   Clock,
   Collection,
@@ -275,6 +286,7 @@ const ICON_COMPONENTS = [
   Loading,
   Lock,
   Memo,
+  Menu,
   Message,
   Minus,
   Picture,
@@ -299,6 +311,7 @@ const ICON_COMPONENTS = [
   VideoCamera,
   View,
   Warning,
+  WarningFilled,
 ]
 
 /** 注册到 Vue 实例 */

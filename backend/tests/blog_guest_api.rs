@@ -44,7 +44,12 @@ async fn guest_list_returns_public_articles_only() {
     let items = data["items"].as_array().expect("items 应当是数组");
     assert_eq!(items.len(), 1, "只应返回公开文章");
     assert_eq!(items[0]["id"], 1);
-    assert_eq!(data["pagination"]["total"], 1);
+    // ⚠️ 分页字段**平铺**（阶段一契约 §1.4 的统一结构），不嵌套 `pagination`
+    assert_eq!(data["total"], 1);
+    assert!(
+        data.get("pagination").is_none(),
+        "分页不能嵌套在 pagination 里 —— 阶段一契约 §1.4 定的是平铺"
+    );
 }
 
 #[tokio::test]
@@ -87,11 +92,18 @@ async fn guest_list_supports_pagination() {
     let resp = get(&app, "/api/blog/articles?page=2&page_size=2").await;
     let data = resp.expect_ok();
 
-    assert_eq!(data["pagination"]["page"], 2);
-    assert_eq!(data["pagination"]["page_size"], 2);
-    assert_eq!(data["pagination"]["total"], 5);
-    assert_eq!(data["pagination"]["total_pages"], 3);
+    assert_eq!(data["page"], 2);
+    assert_eq!(data["page_size"], 2);
+    assert_eq!(data["total"], 5);
     assert_eq!(data["items"].as_array().unwrap().len(), 2);
+    assert!(
+        data.get("pagination").is_none(),
+        "分页字段必须平铺 —— 阶段一契约 §1.4"
+    );
+    assert!(
+        data.get("total_pages").is_none(),
+        "total_pages 由前端自己算 —— 阶段一契约 §1.4 没有这个字段"
+    );
 }
 
 #[tokio::test]
@@ -103,7 +115,7 @@ async fn guest_list_clamps_page_size_to_maximum() {
     let resp = get(&app, "/api/blog/articles?page_size=999").await;
     let data = resp.expect_ok();
 
-    assert_eq!(data["pagination"]["page_size"], 50);
+    assert_eq!(data["page_size"], 50);
 }
 
 #[tokio::test]
@@ -262,6 +274,80 @@ async fn guest_detail_returns_article_by_slug() {
     let data = resp.expect_ok();
 
     assert_eq!(data["id"], 1);
+}
+
+#[tokio::test]
+async fn guest_detail_includes_prev_and_next() {
+    // 契约 B-47：相邻信息放在详情响应里（少一次往返）。
+    let app = create_test_app().await;
+
+    let articles: Vec<SeedArticle> = (1..=3)
+        .map(|i| {
+            SeedArticle::new(
+                i,
+                Box::leak(format!("文章 {i}").into_boxed_str()),
+                Box::leak(format!("post-{i}").into_boxed_str()),
+                "public",
+            )
+        })
+        .collect();
+    seed_articles(&app, &articles).await;
+
+    // 中间那篇：上一篇和下一篇都有
+    let resp = get(&app, "/api/blog/articles/2").await;
+    let data = resp.expect_ok();
+
+    assert!(
+        data.get("prev").is_some(),
+        "详情响应必须带 prev 字段（哪怕是 null）"
+    );
+    assert!(
+        data.get("next").is_some(),
+        "详情响应必须带 next 字段（哪怕是 null）"
+    );
+    assert_eq!(data["prev"]["id"], 1);
+    assert_eq!(data["next"]["id"], 3);
+
+    // 第一篇：没有上一篇
+    let resp = get(&app, "/api/blog/articles/1").await;
+    let data = resp.expect_ok();
+    assert!(data["prev"].is_null(), "第一篇没有上一篇");
+    assert_eq!(data["next"]["id"], 2);
+
+    // 最后一篇：没有下一篇
+    let resp = get(&app, "/api/blog/articles/3").await;
+    let data = resp.expect_ok();
+    assert_eq!(data["prev"]["id"], 2);
+    assert!(data["next"].is_null(), "最后一篇没有下一篇");
+}
+
+#[tokio::test]
+async fn guest_detail_neighbors_can_be_scoped_to_category() {
+    // 从分类筛选页进详情页时，相邻只在同分类内找。
+    let app = create_test_app().await;
+
+    let articles: Vec<SeedArticle> = (1..=3)
+        .map(|i| {
+            SeedArticle::new(
+                i,
+                Box::leak(format!("文章 {i}").into_boxed_str()),
+                Box::leak(format!("post-{i}").into_boxed_str()),
+                "public",
+            )
+        })
+        .collect();
+    seed_articles(&app, &articles).await;
+
+    // 不带 category → 全局相邻
+    let resp = get(&app, "/api/blog/articles/2").await;
+    let data = resp.expect_ok();
+    assert_eq!(data["prev"]["id"], 1);
+
+    // 带一个不存在的分类 → 没有相邻（而不是报错）
+    let resp = get(&app, "/api/blog/articles/2?category=no-such").await;
+    let data = resp.expect_ok();
+    assert!(data["prev"].is_null(), "限定到空分类时没有相邻");
+    assert!(data["next"].is_null(), "限定到空分类时没有相邻");
 }
 
 #[tokio::test]

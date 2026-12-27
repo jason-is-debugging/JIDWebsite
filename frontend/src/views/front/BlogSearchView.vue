@@ -5,7 +5,9 @@ import ArticleCard from '@/components/common/ArticleCard.vue'
 import CategorySidebar from '@/components/common/CategorySidebar.vue'
 import TagCloud from '@/components/common/TagCloud.vue'
 import StateBlock from '@/components/common/StateBlock.vue'
+import BlogListToolbar from '@/components/front/BlogListToolbar.vue'
 import { useBlogFilters } from '@/composables/useBlogFilters'
+import { useMediaQuery } from '@/composables/useMediaQuery'
 
 /**
  * 访客博客搜索页
@@ -14,6 +16,12 @@ import { useBlogFilters } from '@/composables/useBlogFilters'
  *    搜索接口不接受空关键词。
  *
  * ⚠️ **搜索结果的高亮在 `ArticleCard` 里做** —— 组件自己算高亮 HTML。
+ *
+ * ⚠️ **侧栏收进抽屉，与列表页一致** —— 同一个筛选器在两个页面上
+ *    不该有两种形态（UI 稿 §十 P6）。
+ *
+ * ⚠️ **排序 / 每页条数复用 `BlogListToolbar`** —— 原来这里自己写了一套
+ *    radio + 下拉，与列表页重复，改一处会漏另一处（UI 稿 §十 P12）。
  */
 
 const router = useRouter()
@@ -40,6 +48,12 @@ const {
 
 /** 搜索框的本地值 —— 输入时不立刻改 URL，失焦或回车才提交 */
 const inputValue = ref(keyword.value)
+
+/** 移动端判定 —— <768px */
+const isMobile = useMediaQuery('(max-width: 767px)')
+
+/** 移动端筛选抽屉 */
+const filterDrawerVisible = ref(false)
 
 /** 三态 */
 const listState = computed<'loading' | 'empty' | 'error' | 'ready'>(() => {
@@ -93,7 +107,7 @@ onMounted(() => {
     <header class="blog-search-view__header">
       <h1 class="blog-search-view__title">搜索</h1>
 
-      <!-- 搜索框 -->
+      <!-- 搜索框 —— 独立一行，页面顶部 -->
       <div class="blog-search-view__box">
         <el-input
           v-model="inputValue"
@@ -122,13 +136,24 @@ onMounted(() => {
         title="当前为模糊匹配模式"
         description="全文索引不可用，结果可能不如精确搜索准确。"
       />
+
+      <!-- ⚠️ 移动端筛选按钮 —— 与列表页一致 -->
+      <el-button
+        v-if="isMobile"
+        class="blog-search-view__filter-btn"
+        @click="filterDrawerVisible = true"
+      >
+        筛选
+      </el-button>
     </header>
 
     <div class="blog-search-view__body">
-      <aside class="blog-search-view__side">
+      <!-- 左：筛选侧栏（窄屏收进抽屉） -->
+      <aside v-if="!isMobile" class="blog-search-view__side">
         <CategorySidebar
           :categories="categories"
           :active-slug="filters.category"
+          :total="total"
           @select="selectCategory"
         />
 
@@ -142,40 +167,19 @@ onMounted(() => {
       </aside>
 
       <main class="blog-search-view__main">
-        <div class="blog-search-view__toolbar">
-          <span class="blog-search-view__summary">
-            「{{ keyword }}」共 {{ total }} 个结果
-          </span>
-
-          <div class="blog-search-view__controls">
-            <el-radio-group
-              :model-value="filters.sort"
-              size="small"
-              @update:model-value="
-                (v: string | number | boolean | undefined) => {
-                  if (v === 'latest' || v === 'oldest' || v === 'hot') setSort(v)
-                }
-              "
-            >
-              <el-radio-button value="latest">最新发布</el-radio-button>
-              <el-radio-button value="oldest">最早发布</el-radio-button>
-              <el-radio-button value="hot">最热</el-radio-button>
-            </el-radio-group>
-
-            <el-select
-              :model-value="filters.pageSize"
-              size="small"
-              class="blog-search-view__size"
-              @update:model-value="
-                (v: string | number | boolean | undefined) => setPageSize(Number(v))
-              "
-            >
-              <el-option :value="10" label="每页 10 条" />
-              <el-option :value="20" label="每页 20 条" />
-              <el-option :value="50" label="每页 50 条" />
-            </el-select>
-          </div>
-        </div>
+        <!-- ⚠️ **复用列表页工具栏** —— 排序与每页条数两处逻辑不许重复 -->
+        <BlogListToolbar
+          :sort="filters.sort"
+          :size="filters.pageSize"
+          @update:sort="setSort"
+          @update:size="setPageSize"
+        >
+          <template #left>
+            <span class="blog-search-view__summary">
+              「{{ keyword }}」共 {{ total }} 个结果
+            </span>
+          </template>
+        </BlogListToolbar>
 
         <StateBlock
           :status="listState"
@@ -219,6 +223,32 @@ onMounted(() => {
         </div>
       </main>
     </div>
+
+    <!-- 移动端筛选抽屉 —— 与列表页同一套 -->
+    <el-drawer
+      v-if="isMobile"
+      v-model="filterDrawerVisible"
+      title="筛选"
+      direction="ltr"
+      size="100%"
+    >
+      <div class="blog-search-view__drawer">
+        <CategorySidebar
+          :categories="categories"
+          :active-slug="filters.category"
+          :total="total"
+          @select="selectCategory"
+        />
+
+        <TagCloud
+          :tags="tags"
+          :selected="activeTags"
+          :mode="filters.tagMode"
+          @toggle="toggleTag"
+          @update:mode="setTagMode"
+        />
+      </div>
+    </el-drawer>
   </div>
 </template>
 
@@ -260,10 +290,13 @@ onMounted(() => {
 
 .blog-search-view__side {
   flex-shrink: 0;
-  width: 240px;
+  width: var(--layout-filter-width);
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
+  /* ⚠️ **粘性** —— 与列表页一致 */
+  position: sticky;
+  top: calc(var(--layout-header-height) + var(--space-4));
 }
 
 .blog-search-view__main {
@@ -274,28 +307,9 @@ onMounted(() => {
   gap: var(--space-4);
 }
 
-.blog-search-view__toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
 .blog-search-view__summary {
   font-size: var(--font-size-caption);
   color: var(--color-text-secondary);
-}
-
-.blog-search-view__controls {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
-.blog-search-view__size {
-  width: 110px;
 }
 
 .blog-search-view__items {
@@ -325,6 +339,12 @@ onMounted(() => {
   padding: var(--space-4) 0;
 }
 
+.blog-search-view__drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
 @media (max-width: 1279px) {
   .blog-search-view__side {
     width: 200px;
@@ -343,6 +363,16 @@ onMounted(() => {
 
   .blog-search-view__side {
     width: 100%;
+    position: static;
+  }
+
+  /* ⚠️ **移动端搜索框通栏** —— 480px 会溢出 */
+  .blog-search-view__box {
+    flex-direction: column;
+  }
+
+  .blog-search-view__input {
+    max-width: none;
   }
 }
 </style>

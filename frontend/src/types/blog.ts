@@ -17,17 +17,21 @@ import type { Visibility } from './enums'
 export type { Visibility } from './enums'
 
 /**
- * 分页信息 —— 后端 `PageInfo` 的形状
+ * 分页信息 —— 后端列表响应的分页字段
  *
- * ⚠️ **后端把分页包在 `pagination` 对象里**，不是平铺的 `total` / `page`。
- *    阶段二契约的 `PageResult<T>` 是平铺的，博客接口用的是嵌套的 ——
- *    两者不能混用，这里单独定义。
+ * ⚠️ **后端是平铺的**（阶段一契约 §1.4 的统一结构）：
+ *    `{items, total, page, page_size}`。
+ *
+ *    后端初版曾用嵌套的 `pagination` 对象，已改回平铺 ——
+ *    同一站点不该有两种分页口径，阶段二一直用的是平铺。
+ *
+ *    `totalPages` 由前端自己算（`Math.ceil(total / pageSize)`）——
+ *    阶段一契约里没有这个字段。
  */
 export interface BlogPagination {
   page: number
   pageSize: number
   total: number
-  totalPages: number
 }
 
 /** 分类摘要（访客侧） */
@@ -84,9 +88,17 @@ export interface Article {
   coverUrl: string | null
   /** 封面引用的网盘节点 ID。**可能是悬空引用** */
   coverNodeId: number | null
-  categoryId: number | null
-  categoryName: string | null
-  categorySlug: string | null
+  /**
+   * 所属分类。无分类时为 `null`。
+   *
+   * ⚠️ **嵌套对象**，不是三个平铺字段（契约 §2.3）。
+   *    后端初版返回 `categoryId` / `categoryName` / `categorySlug` 三个平铺字段，
+   *    已改成嵌套 —— 「无分类」用一个 `null` 表达比三个 `null` 干净。
+   *
+   * ⚠️ **不要与请求参数里的 `categoryId` 混淆** —— 那是「要挂到哪个分类」
+   *    的输入，是平铺的数字；这里是「当前挂着哪个分类」的输出，是对象。
+   */
+  category: ArticleCategoryRef | null
   tags: TagBrief[]
   visibility: Visibility
   isTop: boolean
@@ -96,13 +108,18 @@ export interface Article {
   updatedAt: string
 }
 
+/** 文章上挂的分类引用 */
+export interface ArticleCategoryRef {
+  id: number
+  name: string
+  slug: string
+}
+
 /**
  * 文章详情（访客侧）
  *
- * ⚠️ **后端的访客详情不含 `prev` / `next`** —— 相邻文章只能通过
- *    `GET /api/blog/articles/{id_or_slug}/neighbors` 拿。
- *    模块设计 §6.8 假设详情响应自带相邻，**与实际后端不符**，
- *    所以前端必须单独调 neighbors 接口。
+ * ⚠️ **带 `prev` / `next`**（契约 B-47）—— 相邻信息放在详情响应里，少一次往返。
+ *    独立接口 `GET /api/blog/articles/{id_or_slug}/neighbors` 仍然保留。
  */
 export interface ArticleDetail extends Article {
   /** Markdown 原文。后端不渲染、不做 XSS 过滤 —— 由前端 `MarkdownView` 渲染 */
@@ -120,6 +137,17 @@ export interface ArticleDetail extends Article {
    *    但前端访客侧不使用它。
    */
   revision: number
+  /**
+   * 上一篇（按发布时间相邻）。
+   *
+   * **字段总是存在** —— 没有相邻时是 `null`，不是 `undefined`。
+   *
+   * ⚠️ 详情接口接受 `?category=<slug>` —— 给了就只在该分类内找相邻。
+   *    显式给了不存在的分类 → 两个都是 `null`（不回退成全局相邻）。
+   */
+  prev: ArticleNeighbor | null
+  /** 下一篇（按发布时间相邻） */
+  next: ArticleNeighbor | null
 }
 
 /** 上一篇 / 下一篇的摘要 */

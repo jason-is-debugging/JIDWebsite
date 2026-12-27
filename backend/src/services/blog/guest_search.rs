@@ -4,7 +4,7 @@
 //! 加上关键词 / 分类 / 标签的组合过滤，是访客侧最复杂的一块。
 
 use crate::error::AppResult;
-use crate::services::blog::types::{PageInfo, SearchResponse};
+use crate::services::blog::types::SearchResponse;
 
 use crate::repositories::sqlx::blog::common;
 
@@ -67,7 +67,9 @@ pub async fn guest_search(&self, params: GuestSearchParams) -> AppResult<SearchR
 
     Ok(SearchResponse {
         items,
-        pagination: PageInfo::new(params.page, params.page_size, total),
+        total,
+        page: params.page,
+        page_size: params.page_size,
         search_mode: self.search_mode().as_str().to_string(),
         keyword: params.keyword,
     })

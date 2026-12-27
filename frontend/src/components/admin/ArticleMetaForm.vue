@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import CoverPicker from '@/components/admin/CoverPicker.vue'
 import type { ArticleFormModel } from '@/composables/useArticleEditor'
 import type { CategoryAdmin, TagAdmin } from '@/types/blog'
@@ -11,6 +10,9 @@ import type { Visibility } from '@/types/enums'
  * ⚠️ **不自己保存** —— emit 出去由页面调 api。
  *
  * ⚠️ **字段清单来自契约的请求体表** —— 后端要什么就显示什么。
+ *
+ * ⚠️ **表单里没有「保存」按钮** —— 页面顶部的保存条已有。
+ *    两个保存入口会让人困惑「哪个才是真的」。
  */
 
 const props = defineProps<{
@@ -22,8 +24,6 @@ const props = defineProps<{
   tags: TagAdmin[]
   /** 字段级错误 —— 后端返回的 `errors[]` */
   fieldError?: string | null
-  /** 提交中 */
-  submitting?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -33,15 +33,18 @@ const emit = defineEmits<{
   submit: []
 }>()
 
-/** 可见性选项 */
-const VISIBILITY_OPTIONS: { value: Visibility; label: string }[] = [
-  { value: 'public', label: '公开' },
-  { value: 'private', label: '私有' },
-  { value: 'draft', label: '草稿' },
+/**
+ * 可见性选项
+ *
+ * ⚠️ **图标与 `VisibilityTag` 同一套** —— `View` 公开 / `Lock` 私有 /
+ *    `EditPen` 草稿。草稿用半铅笔是「未完成」的视觉隐喻，
+ *    也不能用 `Document`（和「普通文章」没区别）。
+ */
+const VISIBILITY_OPTIONS: { value: Visibility; label: string; icon: string }[] = [
+  { value: 'public', label: '公开', icon: 'View' },
+  { value: 'private', label: '私有', icon: 'Lock' },
+  { value: 'draft', label: '草稿', icon: 'EditPen' },
 ]
-
-/** 标题是否为空 —— 提交前校验 */
-const titleMissing = computed(() => props.model.title.trim() === '')
 
 /**
  * 改一个字段
@@ -132,11 +135,18 @@ function onVisibilityChange(value: string | number | boolean | undefined): void 
     </el-form-item>
 
     <el-form-item label="可见性">
+      <!--
+        ⚠️ **每个选项带图标** —— 与表格里的 `VisibilityTag` 同一套图标，
+           形成全站一致性。光看「公开/私有/草稿」三个词不够快。
+      -->
       <el-radio-group
         :model-value="model.visibility"
         @update:model-value="onVisibilityChange"
       >
         <el-radio-button v-for="o in VISIBILITY_OPTIONS" :key="o.value" :value="o.value">
+          <el-icon class="article-meta-form__visibility-icon">
+            <component :is="o.icon" />
+          </el-icon>
           {{ o.label }}
         </el-radio-button>
       </el-radio-group>
@@ -147,13 +157,14 @@ function onVisibilityChange(value: string | number | boolean | undefined): void 
         :model-value="model.isTop"
         @update:model-value="(v: string | number | boolean) => patch({ isTop: Boolean(v) })"
       />
+      <span class="article-meta-form__hint">置顶后排在列表最前</span>
     </el-form-item>
 
-    <el-form-item>
-      <el-button type="primary" :loading="submitting" :disabled="titleMissing" @click="emit('submit')">
-        保存
-      </el-button>
-    </el-form-item>
+    <!--
+      ⚠️ **表单里不再放「保存」按钮** ——
+         页面顶部的保存条已经有一个。两个保存入口会让人困惑「哪个才是真的」。
+         键盘提交仍可用（`@submit`）。
+    -->
   </el-form>
 </template>
 
@@ -165,5 +176,17 @@ function onVisibilityChange(value: string | number | boolean | undefined): void 
 
 .article-meta-form__control {
   width: 100%;
+}
+
+.article-meta-form__visibility-icon {
+  margin-right: var(--space-1);
+  font-size: 13px;
+  vertical-align: -2px;
+}
+
+.article-meta-form__hint {
+  margin-left: var(--space-2);
+  font-size: var(--font-size-micro);
+  color: var(--color-text-secondary);
 }
 </style>

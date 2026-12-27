@@ -46,7 +46,7 @@ function toFormModel(detail: ArticleAdminDetail): ArticleFormModel {
     summary: detail.summary,
     coverNodeId: detail.coverNodeId,
     coverUrl: detail.coverExternalUrl,
-    categoryId: detail.categoryId,
+    categoryId: detail.category?.id ?? null,
     tagIds: detail.tags.map((t) => t.id),
     visibility: detail.visibility,
     isTop: detail.isTop,
@@ -99,6 +99,10 @@ export function useArticleEditor() {
  * ⚠️ **必须是 `ref` 不是普通 `let`** —— `dirty` 是 `computed`，
  *    依赖的是响应式数据。普通 `let` 变量 Vue 追踪不到，
  *    `dirty` 会永远停在 false（「有未保存的修改」永远不显示）。
+ *
+ * ⚠️ **正文与元信息共用同一个计数器** —— 「已保存」的判定必须是
+ *    「**所有**改动都存进去了」，分成两个计数器就会出现
+ *    「正文存了、元信息没存」却显示「已保存」的情况（数据丢失路径）。
  */
 const localVersion = ref(0)
 /** 最近一次成功保存时对应的 localVersion */
@@ -116,10 +120,24 @@ const dirty = computed(() => localVersion.value > savedVersion.value)
   let suppressContentWatch = false
 
   /**
-   * 记录内容变化 —— 每次改内容 localVersion +1
+   * 是否抑制元信息 watch —— 加载 / 载入最新期间为 true
    *
-   * ⚠️ **页面也可以直接调 `markDirty()`** —— 但正文本身走 `watch` 自动标记，
-   *    两边都在时用 `markDirty` 不会重复计数（`watch` 只在值真的变了时触发）。
+   * ⚠️ **与 `suppressContentWatch` 分开** —— 两个 watch 的抑制时机
+   *    与原因不同。正文只在 `load()` / `reloadLatest()` 里被「设置」，
+   *    而 `form` 是**对象**，`load()` 会整体替换它。
+   *    共用一个标志也能工作，但会让「为什么抑制」变得含糊。
+   */
+  let suppressMetaWatch = false
+
+  /**
+   * 记录一次改动 —— localVersion +1
+   *
+   * ⚠️ **页面也可以直接调 `markDirty()`** —— 但正文与元信息都走 `watch`
+   *    自动标记，两边都在时用 `markDirty` 不会重复计数
+   *    （`watch` 只在值真的变了时触发）。
+   *
+   * ⚠️ **改正文与改元信息都走这里** —— 版本号是**一个**计数器。
+   *    分成两个就会出现「正文存了、元信息没存」却显示「已保存」。
    */
   function markDirty(): void {
     localVersion.value += 1
@@ -156,6 +174,33 @@ const dirty = computed(() => localVersion.value > savedVersion.value)
     { flush: 'sync' },
   )
 
+  /**
+   * 元信息变化 → 自动标记 dirty
+   *
+   * ⚠️ **这是数据丢失路径的修复** ——
+   *    改分类 / 标签 / 可见性 / 封面 / 摘要 / 别名 / 置顶时，
+   *    正文一个字没动 → 原来的 watch 不触发 → 状态停在「已保存」。
+   *    管理员看到「已保存」就走了 → 元信息根本没提交到后端。
+   *
+   * ⚠️ **必须 `deep: true`** —— `form` 是 ref 包的对象，
+   *    浅 watch 只能看到「换了引用」，看不到字段被改。
+   *
+   * ⚠️ **必须抑制初始化** —— `load()` 会把 `form` 整体替换成服务端值，
+   *    那不是「修改」。不抑制的话加载完就是「有未保存的修改」。
+   *
+   * ⚠️ **`flush: 'sync'` 与正文 watch 保持一致** —— 改完元信息立刻点保存时，
+   *    版本号必须已经更新，否则保存快照记的是旧版本号，
+   *    保存完才触发 watch → 被当成「保存期间又改了」→ 永远显示未保存。
+   */
+  watch(
+    form,
+    () => {
+      if (suppressMetaWatch) return
+      markDirty()
+    },
+    { deep: true, flush: 'sync' },
+  )
+
   /** 安排自动保存 —— 30 秒静默期 */
   function scheduleAutosave(): void {
     if (autosaveTimer !== undefined) window.clearTimeout(autosaveTimer)
@@ -169,8 +214,11 @@ const dirty = computed(() => localVersion.value > savedVersion.value)
    *
    * @param trigger 'manual' | 'autosave' | 'blur'
    *
-   * ⚠️ **触发方式只影响「冲突时要不要弹窗」** ——
-   *    请求体完全一样（契约 §2.9：自动保存复用更新接口）。
+   * ⚠️ **触发方式影响两件事**：
+   *    ① 「冲突时要不要弹窗」—— 自动保存冲突静默标记，不打断写作。
+   *    ② 「带不带 `visibility`」—— 只有手动保存才带，
+   *       自动保存把草稿悄悄改成公开等于**意外发布**。
+   *       其余元信息两种触发都带（见 `doSave`）。
    */
   async function runSave(trigger: 'manual' | 'autosave' | 'blur'): Promise<boolean> {
     // ⚠️ **冲突状态不自动重试**（契约 §2.9）
@@ -218,28 +266,39 @@ const dirty = computed(() => localVersion.value > savedVersion.value)
         articleId.value = res.id
         revision.value = res.revision
       } else {
-        // ⚠️ **更新只带需要改的字段** ——
-        //    自动保存**不带** visibility / summary / slug / tagIds（契约 §2.9）
         // ⚠️ **类型标注必须给全字段** —— 否则 TS 会把对象推断成
         //    `{ title, revision }`，后面挂 `req.slug` 就报错
         const req: UpdateArticleRequest = {
           title: form.value.title,
           revision: revision.value,
         }
+        // ⚠️ **正文永远带上** —— 自动保存的主职责
+        req.contentMd = contentMd.value
+
         if (trigger === 'manual') {
-          // ⚠️ **手动保存才带元数据** —— 自动保存只改内容与标题
-          req.slug = form.value.slug
-          req.summary = form.value.summary
-          req.contentMd = contentMd.value
-          req.coverNodeId = form.value.coverNodeId
-          req.coverUrl = form.value.coverUrl
-          req.categoryId = form.value.categoryId
+          // ⚠️ **手动保存才带 visibility** —— 见下面的说明
           req.visibility = form.value.visibility
-          req.tagIds = form.value.tagIds
-          req.isTop = form.value.isTop
-        } else {
-          req.contentMd = contentMd.value
         }
+
+        // ⚠️ **其余元信息（分类 / 标签 / 封面 / 摘要 / 别名 / 置顶）两种触发都带**
+        //
+        //    为什么自动保存也要带这些：
+        //    ① 它们**不改变文章的可发布性** —— 只有 visibility 能。
+        //    ② 不带的话「自动保存」就只覆盖正文与标题，
+        //       管理员改了分类后即使等 30 秒自动保存跑完，
+        //       元信息依然没存 —— **数据丢失路径原样保留**。
+        //
+        //    为什么 visibility 单独排除：
+        //    自动保存是「后台行为」，草稿的可见性被悄悄改成「公开」
+        //    等于**意外发布**。可见性是重大决定，必须管理员手动点保存。
+        req.slug = form.value.slug
+        req.summary = form.value.summary
+        req.coverNodeId = form.value.coverNodeId
+        req.coverUrl = form.value.coverUrl
+        req.categoryId = form.value.categoryId
+        req.tagIds = form.value.tagIds
+        req.isTop = form.value.isTop
+
         const res = await updateArticle(articleId.value, req)
         revision.value = res.revision
         coverWarning.value = res.coverWarning
@@ -268,6 +327,22 @@ const dirty = computed(() => localVersion.value > savedVersion.value)
           err.fieldErrors?.find((e) => e.field === 'revision')?.current_revision ?? null
         // ⚠️ **自动保存冲突不弹框**（契约 §2.9）—— 弹框会打断写作。
         //    页面层 watch `conflicted` 时要区分「手动保存触发」才弹框。
+        return
+      }
+
+      if (err instanceof ApiError && err.code === ApiCode.SLUG_CONFLICT) {
+        // ⚠️ **40002 别名冲突** ——
+        //    自动保存现在会带 slug（否则元信息存不进去），所以可能撞名。
+        //    自动保存撞名是**后台行为**导致的，不该用红字「保存失败」吓人，
+        //    也不该弹窗打断写作 —— 静默标记成「有未保存的修改」，
+        //    等管理员手动保存时看到明确的错误。
+        if (trigger === 'manual') {
+          saveState.value = 'error'
+          saveError.value = err.message
+        } else {
+          saveState.value = 'dirty'
+        }
+        // ⚠️ **不重新安排自动保存** —— 再试一次还是会撞名
         return
       }
 
@@ -301,6 +376,7 @@ const dirty = computed(() => localVersion.value > savedVersion.value)
     const detail: ArticleAdminDetail = await getAdminArticle(articleId.value)
     // ⚠️ **抑制 watch** —— 「载入最新」不是用户的修改
     suppressContentWatch = true
+    suppressMetaWatch = true
     form.value = toFormModel(detail)
     contentMd.value = detail.contentMd
     revision.value = detail.revision
@@ -313,6 +389,7 @@ const dirty = computed(() => localVersion.value > savedVersion.value)
     // ⚠️ **等 DOM 更新后再放开** —— watch 是 post-flush 的
     await nextTick()
     suppressContentWatch = false
+    suppressMetaWatch = false
   }
 
   /** 失焦保存 —— 串行化，等在飞请求结束 */
@@ -335,6 +412,7 @@ const dirty = computed(() => localVersion.value > savedVersion.value)
       articleId.value = detail.id
       // ⚠️ **抑制 watch** —— 加载不是用户的修改
       suppressContentWatch = true
+      suppressMetaWatch = true
       form.value = toFormModel(detail)
       contentMd.value = detail.contentMd
       revision.value = detail.revision
@@ -344,6 +422,7 @@ const dirty = computed(() => localVersion.value > savedVersion.value)
       saveState.value = 'saved'
       await nextTick()
       suppressContentWatch = false
+      suppressMetaWatch = false
     } catch (err) {
       loadError.value = err instanceof Error ? err.message : '文章加载失败'
     } finally {

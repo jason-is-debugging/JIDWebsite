@@ -83,6 +83,7 @@ function filterByTag(slug: string): void {
         <CategorySidebar
           :categories="categories"
           :active-slug="filters.category"
+          :total="total"
           @select="selectCategory"
         />
 
@@ -170,6 +171,7 @@ function filterByTag(slug: string): void {
         <CategorySidebar
           :categories="categories"
           :active-slug="filters.category"
+          :total="total"
           @select="selectCategory"
         />
 
@@ -215,7 +217,7 @@ function filterByTag(slug: string): void {
 
 .blog-list-view__side {
   flex-shrink: 0;
-  width: 240px;
+  width: var(--layout-filter-width);
   display: flex;
   flex-direction: column;
   gap: var(--space-5);

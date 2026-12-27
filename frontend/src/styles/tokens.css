@@ -145,6 +145,15 @@
   --layout-header-height: 64px;
   --layout-admin-header-height: 56px;
   --layout-control-height: 32px;
+  /**
+   * 访客端窄侧栏宽度 —— 博客列表 / 搜索页的筛选栏 + 详情页的 TOC
+   *
+   * ⚠️ **与 `--layout-sidebar-width`（224px，后台侧边栏）是两回事** ——
+   *    访客筛选栏要塞「名称 + 计数」，224px 略紧。
+   *    与网盘的 260px 目录树栏也不同值 —— 所以登记成独立 token，
+   *    免得散落成魔法值。
+   */
+  --layout-filter-width: 240px;
 
   /* ---------- 浮层层级 ---------- */
   --layout-z-drawer: 2000;

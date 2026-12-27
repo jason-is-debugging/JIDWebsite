@@ -158,7 +158,7 @@ describe('TaxonomyDeleteDialog —— 策略选项', () => {
 })
 
 describe('TaxonomyDeleteDialog —— 删除文章的后果提示', () => {
-  it('选了 delete_articles → 出现红色警示', async () => {
+  it('选了 delete_articles → 出现红色警示（带具体数量）', async () => {
     await mountDialog({
       modelValue: true,
       kind: 'category',
@@ -169,7 +169,22 @@ describe('TaxonomyDeleteDialog —— 删除文章的后果提示', () => {
     ;(radios[2] as HTMLElement).click()
     await flush()
 
-    expect(document.body.textContent).toContain('此操作会连带删除文章')
+    // ⚠️ **警示条要带具体数量** —— 「会连带删除文章」没数量，
+    //    管理员不知道是 3 篇还是 300 篇
+    expect(document.body.textContent).toContain('此操作会连带删除 3 篇文章，不可撤销')
+  })
+
+  it('⚠️ 每个策略选项都带一行说明', async () => {
+    await mountDialog({
+      modelValue: true,
+      kind: 'category',
+      impact: makeCategoryImpact(),
+    })
+
+    // ⚠️ **「置为未分类」听起来像文章会消失** —— 说明行消除歧义
+    expect(document.body.textContent).toContain('保留全部文章，只把分类清空')
+    expect(document.body.textContent).toContain('这些文章会移到下面选中的分类')
+    expect(document.body.textContent).toContain('受影响的文章会一起被删除，无法撤销')
   })
 
   it('⚠️ >10 篇时要求手动输入数量', async () => {

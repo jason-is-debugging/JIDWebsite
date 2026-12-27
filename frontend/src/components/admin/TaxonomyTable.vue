@@ -69,6 +69,32 @@ function onDrop(targetIndex: number): void {
   ids.splice(targetIndex, 0, moved)
   emit('reorder', ids)
 }
+
+/**
+ * 键盘排序 —— ↑ / ↓ 上下移动
+ *
+ * ⚠️ **把手可聚焦但不能操作就是残废** ——
+ *    键盘用户能把焦点停在把手上，却按不出任何效果。
+ *    上下键移动是 HTML 原生 select 的惯例，不用额外按键。
+ *
+ * ⚠️ **到边界就什么都不做** —— 不发 reorder，
+ *    免得页面发一次没有实际变化的请求。
+ */
+function onHandleKeydown(event: KeyboardEvent, index: number): void {
+  const isUp = event.key === 'ArrowUp'
+  const isDown = event.key === 'ArrowDown'
+  if (!isUp && !isDown) return
+
+  event.preventDefault()
+
+  const target = isUp ? index - 1 : index + 1
+  if (target < 0 || target >= props.items.length) return
+
+  const ids = props.items.map((i) => i.id)
+  const moved = ids.splice(index, 1)[0]
+  ids.splice(target, 0, moved)
+  emit('reorder', ids)
+}
 </script>
 
 <template>
@@ -86,6 +112,7 @@ function onDrop(targetIndex: number): void {
             @dragstart="onDragStart($index)"
             @dragover.prevent
             @drop="onDrop($index)"
+            @keydown="onHandleKeydown($event, $index)"
           >
             <el-icon><Rank /></el-icon>
           </span>
@@ -153,6 +180,33 @@ function onDrop(targetIndex: number): void {
         </template>
       </el-table-column>
     </el-table>
+
+    <!--
+      ⚠️ **移动端：表格 → 卡片列表** ——
+         375px 下表格必然溢出。分类的拖拽把手在移动端隐藏
+         （HTML5 拖放在触屏上不可靠，iOS Safari 不支持），
+         键盘排序仍可用（把手的 ↑ / ↓ 键）。
+    -->
+    <ul v-if="items.length > 0" class="taxonomy-table__cards">
+      <li v-for="item in items" :key="item.id" class="taxonomy-table__card">
+        <span class="taxonomy-table__name">{{ item.name }}</span>
+        <span class="taxonomy-table__slug">{{ item.slug }}</span>
+
+        <!-- ⚠️ **分类有描述，标签没有** —— 用 kind 分支 -->
+        <p v-if="isCategory && (item as CategoryAdmin).description" class="taxonomy-table__desc">
+          {{ (item as CategoryAdmin).description }}
+        </p>
+
+        <p class="taxonomy-table__card-stats">
+          公开 {{ item.articleCount }} · 全部 {{ item.articleCountAll ?? 0 }}
+        </p>
+
+        <div class="taxonomy-table__actions">
+          <el-button link type="primary" size="small" @click="emit('edit', item)">编辑</el-button>
+          <el-button link type="danger" size="small" @click="emit('remove', item)">删除</el-button>
+        </div>
+      </li>
+    </ul>
   </div>
 </template>
 
@@ -216,11 +270,47 @@ function onDrop(targetIndex: number): void {
 
 .taxonomy-table__color--danger {
   background-color: var(--color-danger-light-9);
-  color: var(--color-danger);
+  /* ⚠️ **同 `.tag-color-danger`** —— `--color-danger` 在浅红底上只有 ~2.9:1 */
+  color: var(--color-text-primary);
 }
 
 .taxonomy-table__actions {
   display: flex;
   gap: var(--space-1);
+}
+
+/* 移动端卡片 —— 桌面端不渲染 */
+.taxonomy-table__cards {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taxonomy-table__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-surface);
+}
+
+.taxonomy-table__card-stats {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-micro);
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 767px) {
+  .taxonomy-table__table {
+    display: none;
+  }
+
+  .taxonomy-table__cards {
+    display: block;
+  }
 }
 </style>

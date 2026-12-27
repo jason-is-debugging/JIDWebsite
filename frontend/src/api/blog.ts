@@ -2,6 +2,7 @@ import { http } from '@/api/client'
 import { resolveApiPath } from '@/api/drive'
 import type {
   Article,
+  ArticleCategoryRef,
   ArticleDetail,
   BlogListQuery,
   BlogListResponse,
@@ -135,18 +136,14 @@ export function isSafeCoverUrl(url: string): boolean {
   return /^https?:\/\//i.test(url)
 }
 
-/** 把文章列表条目组装成带分类对象的形式 —— 方便组件直接渲染 */
-export function toArticleCategory(article: Article): {
-  id: number
-  name: string
-  slug: string
-} | null {
-  if (article.categoryId === null || article.categorySlug === null) return null
-  return {
-    id: article.categoryId,
-    name: article.categoryName ?? '',
-    slug: article.categorySlug,
-  }
+/**
+ * 把文章列表条目组装成带分类对象的形式 —— 方便组件直接渲染
+ *
+ * ⚠️ 后端已直接返回嵌套的 `category`，这里保留函数供调用方沿用，
+ *    只返回同一个对象（不再从平铺字段拼装）。
+ */
+export function toArticleCategory(article: Article): ArticleCategoryRef | null {
+  return article.category
 }
 
 /** 标签云的条目类型别名 —— 组件里用起来更顺 */

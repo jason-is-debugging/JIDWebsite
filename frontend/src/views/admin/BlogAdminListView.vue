@@ -449,5 +449,11 @@ watch(
   .blog-admin-list__filter {
     width: 100%;
   }
+
+  /* ⚠️ **筛选栏在移动端不吸顶** —— 吸顶会占掉 1/3 屏，
+     正文（表格/卡片）才是要滚动的内容 */
+  .blog-admin-list__filters {
+    position: static;
+  }
 }
 </style>

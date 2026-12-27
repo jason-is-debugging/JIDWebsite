@@ -50,6 +50,12 @@ export enum ApiCode {
 
   // 4xxxx 博客（阶段三契约 §1.4）
   /**
+   * 别名已被占用 —— slug 维度的唯一性冲突
+   *
+   * ⚠️ **与 `TAXONOMY_NAME_CONFLICT` 是两件事** —— 那是分类 / 标签的**名称**冲突。
+   */
+  SLUG_CONFLICT = 40002,
+  /**
    * 乐观并发冲突 —— 文章已被他人修改
    *
    * ⚠️ 这个码**曾经**被 `utils/error.ts` 的别名映射到 `USERNAME_TAKEN`，

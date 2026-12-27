@@ -61,13 +61,13 @@ const publishedText = computed(() => {
     </span>
 
     <button
-      v-if="article.categorySlug !== null"
+      v-if="article.category !== null"
       type="button"
       class="article-meta__item article-meta__link"
-      @click="emit('filter-category', article.categorySlug)"
+      @click="emit('filter-category', article.category.slug)"
     >
       <el-icon><Folder /></el-icon>
-      <span>{{ article.categoryName }}</span>
+      <span>{{ article.category.name }}</span>
     </button>
 
     <!--

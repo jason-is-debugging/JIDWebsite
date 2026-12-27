@@ -16,10 +16,18 @@ withDefaults(
     categories: CategoryBrief[]
     /** 当前选中的分类 slug */
     activeSlug: string | null
+    /**
+     * 「全部」的计数 —— 当前结果总数
+     *
+     * ⚠️ **补上它才有量级关系** —— 「全部 128 / 技术 42 / 随笔 31」
+     *    一目了然；没有它就只剩「全部」两个字，读者无法判断规模。
+     */
+    total?: number | null
     /** 加载中 */
     loading?: boolean
   }>(),
   {
+    total: null,
     loading: false,
   },
 )
@@ -45,6 +53,7 @@ const emit = defineEmits<{
           @click="emit('select', null)"
         >
           <span class="category-sidebar__name">全部</span>
+          <span v-if="total !== null" class="category-sidebar__count">{{ total }}</span>
         </button>
       </li>
       <li v-for="category in categories" :key="category.id">

@@ -46,7 +46,13 @@
 
 .tag-color-danger {
   background-color: var(--color-danger-light-9);
-  color: var(--color-danger);
+  /*
+   * ⚠️ **文字色不能用 `--color-danger`** ——
+   *    #F56C6C 在 #FEF0F0 上只有 ~2.9:1，低于 4.5:1。
+   *    改用 `--color-text-primary` #303133（~11.6:1）——
+   *    红色浅底保留，色相语义不丢，对比度达标。
+   */
+  color: var(--color-text-primary);
 }
 
 .tag-color-info {
