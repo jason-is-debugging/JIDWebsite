@@ -9,7 +9,7 @@ import BlogNotFoundPanel from '@/components/front/BlogNotFoundPanel.vue'
 import { getPublicArticle, getPublicNeighbors, isSafeCoverUrl, resolveCoverUrl } from '@/api/blog'
 import { useToc } from '@/composables/useToc'
 import { useMediaQuery } from '@/composables/useMediaQuery'
-import { updateDocumentTitle } from '@/router'
+import { updateSeoMeta } from '@/composables/useSeoMeta'
 import type { ArticleDetail, ArticleNeighbor } from '@/types/blog'
 import type { HeadingAnchor } from '@/types/markdown'
 
@@ -89,7 +89,7 @@ async function load(slugValue: string): Promise<void> {
   try {
     const detail = await getPublicArticle(slugValue)
     article.value = detail
-    updateDocumentTitle(detail.title)
+    updateSeoMeta({ title: detail.title, description: detail.summary || null, type: 'article' })
     // ⚠️ **相邻文章要单独调** —— 访客详情响应不含 prev / next
     //    失败不影响正文展示
     void loadNeighbors(slugValue)
@@ -97,7 +97,7 @@ async function load(slugValue: string): Promise<void> {
     // ⚠️ **三种 404 完全一致** —— 不区分「不存在」与「权限不足」
     article.value = null
     notFound.value = true
-    updateDocumentTitle('文章不存在')
+    updateSeoMeta({ title: '文章不存在' })
   } finally {
     loading.value = false
   }

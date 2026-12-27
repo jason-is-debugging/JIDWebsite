@@ -57,6 +57,12 @@ export const frontRoutes: RouteRecordRaw[] = [
     meta: { title: '页面不存在' },
   },
   {
+    path: '/500',
+    name: 'front-server-error',
+    component: () => import('@/views/front/ServerErrorView.vue'),
+    meta: { title: '服务暂时不可用' },
+  },
+  {
     // 兜底路由，捕获任意不存在的路径
     path: '/:pathMatch(.*)*',
     name: 'not-found',

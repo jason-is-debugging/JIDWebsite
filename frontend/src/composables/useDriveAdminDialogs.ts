@@ -4,6 +4,7 @@ import { DRIVE_ROOT_ID } from '@/utils/driveConstants'
 import type { DeleteStats } from '@/utils/driveTree'
 import type { DriveNodeAdmin } from '@/types/drive'
 import type { Permission } from '@/types/enums'
+import type { MediaReference } from '@/types/phaseFour'
 import type { useDriveAdminMutations } from '@/composables/useDriveAdminMutations'
 
 /**
@@ -18,20 +19,6 @@ import type { useDriveAdminMutations } from '@/composables/useDriveAdminMutation
  *
  * ⚠️ **纯搬移，不改行为** —— 抽出来的每一段逻辑与原来逐字等价，
  *    搬完所有既有测试必须仍然全绿。
- *
- * ## 五个对话框
- *
- * | 对话框 | 状态 | 提交 |
- * | --- | --- | --- |
- * | 新建 / 重命名 | `nameVisible` | `handleNameSubmit` |
- * | 上传 | `uploadVisible` | ——（组件内部自己发请求） |
- * | 删除确认 | `deleteVisible` | `handleDeleteConfirm` |
- * | 批量权限 | `batchVisible` | `handleBatchSubmit` |
- * | 移动 | `moveVisible` | `handleMoveSubmit` |
- *
- * 另外还有两个**不弹对话框**的动作：
- * - 「移到公开目录」→ 一步到位提交 `parent_id = 1`（UI 设计 §3.3.2 组合 5）
- * - 「保存权限」→ 面板里就地保存
  */
 
 /** 对话框需要的外部依赖 —— 由页面层注入 */
@@ -82,6 +69,8 @@ export function useDriveAdminDialogs(deps: DriveAdminDialogsDeps) {
   const deleteStats = ref<DeleteStats | null>(null)
   const deleteCounting = ref(false)
   const deleteSubmitting = ref(false)
+  const deleteReferences = ref<MediaReference[] | null>(null)
+  const deleteReferencesLoading = ref(false)
 
   /* ---------------- 批量权限 ---------------- */
 
@@ -132,16 +121,26 @@ export function useDriveAdminDialogs(deps: DriveAdminDialogsDeps) {
    *
    * ⚠️ **先确保子树已完整加载** —— 否则统计会偏小。
    *    加载期间显示「正在统计…」并禁用确认按钮。
+   *    引用统计失败不阻塞删除确认，避免接口波动导致删除入口不可用。
    */
   async function openDeleteDialog(node: DriveNodeAdmin): Promise<void> {
     deleteTarget.value = node
     deleteStats.value = null
+    deleteReferences.value = null
     deleteVisible.value = true
     deleteCounting.value = true
+    deleteReferencesLoading.value = true
     try {
       deleteStats.value = await mutations.statsFor(node)
     } finally {
       deleteCounting.value = false
+    }
+    try {
+      deleteReferences.value = await mutations.referencesFor?.(node.id) ?? null
+    } catch {
+      deleteReferences.value = null
+    } finally {
+      deleteReferencesLoading.value = false
     }
   }
 
@@ -166,8 +165,8 @@ export function useDriveAdminDialogs(deps: DriveAdminDialogsDeps) {
     }
   }
 
-  /** 确认删除 */
-  async function handleDeleteConfirm(): Promise<void> {
+  /** 删除确认 */
+  async function handleDeleteConfirm(force = false): Promise<void> {
     const node = deleteTarget.value
     if (!node) return
     deleteSubmitting.value = true
@@ -176,7 +175,7 @@ export function useDriveAdminDialogs(deps: DriveAdminDialogsDeps) {
         deps.onDeleted(node)
         deps.onSelectionCleared()
         deleteVisible.value = false
-      })
+      }, force)
     } catch (err) {
       ElMessage.error(err instanceof Error ? err.message : '删除失败，请稍后再试')
     } finally {
@@ -265,6 +264,8 @@ export function useDriveAdminDialogs(deps: DriveAdminDialogsDeps) {
     deleteStats,
     deleteCounting,
     deleteSubmitting,
+    deleteReferences,
+    deleteReferencesLoading,
     batchVisible,
     batchNodes,
     moveVisible,

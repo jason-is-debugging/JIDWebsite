@@ -1,10 +1,21 @@
 <script setup lang="ts">
+import { onErrorCaptured, ref } from 'vue'
+import ServerErrorView from '@/views/front/ServerErrorView.vue'
+
 /**
- * 应用根组件
- * 路由视图由各布局组件承载，这里只提供过渡容器
+ * 应用错误兜底（O-04）
+ *
+ * ⚠️ 组件渲染异常时降级到友好提示页，不把 Vue 的堆栈暴露给访客。
  */
+const failed = ref(false)
+
+onErrorCaptured(() => {
+  failed.value = true
+  return false
+})
 </script>
 
 <template>
-  <RouterView />
+  <ServerErrorView v-if="failed" />
+  <RouterView v-else />
 </template>

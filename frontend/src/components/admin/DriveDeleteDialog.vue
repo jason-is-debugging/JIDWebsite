@@ -3,52 +3,56 @@ import { computed, ref, watch } from 'vue'
 import { useDialogWidth } from '@/composables/useDialogWidth'
 import { formatBytes, type DeleteStats } from '@/utils/driveTree'
 import type { DriveNodeAdmin } from '@/types/drive'
+import type { MediaReference } from '@/types/phaseFour'
 
 /**
- * 后台删除确认对话框
+ * 后台删除确认对话框 —— 媒体引用保护（R-05）
  *
- * ⚠️ **必须有勾选项**（UI 要求），不勾选时确认按钮 disabled。
- *    但**后端不接收 `confirmed` 字段**（产品决策 B-30）——
- *    这是纯前端行为，不需要后端配合。
- *
- * ⚠️ **统计口径**：文件数精确，体积只是「已加载部分的体积」
- *    （树节点没有 size 字段）。统计不完整时必须明说，不能给管理员错觉。
+ * ⚠️ 文件被文章 / 站点配置引用时默认禁用删除，列出引用标题让管理员先处理。
+ *    只有显式勾选「强行删除（可能导致裂图）」才允许提交。
+ * ⚠️ 统计文案写清文件数、目录数、体积，危险操作必须二次确认。
  */
 
 const props = defineProps<{
-  /** 对话框开关 */
   modelValue: boolean
-  /** 待删除的节点 */
   node: DriveNodeAdmin | null
-  /** 递归统计结果 */
   stats: DeleteStats | null
-  /** 正在加载子树以统计 */
   counting?: boolean
-  /** 删除中 */
   deleting?: boolean
+  /** 媒体引用信息；加载中为 null */
+  references: MediaReference[] | null
+  referencesLoading?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [boolean]
-  /** 确认删除 */
-  confirm: []
+  confirm: [force: boolean]
 }>()
 
-/** 「我已知晓此操作不可撤销」勾选态 */
 const acknowledged = ref(false)
+const forceDelete = ref(false)
 
-/** 对话框每次打开都要重置勾选 —— 关闭后状态要重置 */
 watch(
   () => props.modelValue,
   (open) => {
-    if (open) acknowledged.value = false
+    if (open) {
+      acknowledged.value = false
+      forceDelete.value = false
+    }
   },
 )
 
-/** 统计是否覆盖了完整子树 */
 const incomplete = computed(() => props.stats?.complete === false)
+const hasReferences = computed(() => (props.references?.length ?? 0) > 0)
+const canConfirm = computed(
+  () =>
+    acknowledged.value &&
+    !props.counting &&
+    !props.deleting &&
+    !props.referencesLoading &&
+    (!hasReferences.value || forceDelete.value),
+)
 
-/** 统计摘要 */
 const summary = computed(() => {
   const stats = props.stats
   if (!stats) return ''
@@ -57,7 +61,6 @@ const summary = computed(() => {
   return parts.join(' · ')
 })
 
-/** 弹窗宽度 —— 移动端全屏（UI §6.2） */
 const dialogWidth = useDialogWidth('480px')
 </script>
 
@@ -78,32 +81,38 @@ const dialogWidth = useDialogWidth('480px')
         <span class="drive-delete__path">/{{ node.path }}</span>
       </div>
 
-      <!-- 统计区 -->
-      <div v-if="counting" class="drive-delete__counting">
-        正在统计…
-      </div>
-
+      <div v-if="counting" class="drive-delete__counting">正在统计…</div>
       <div v-else-if="stats" class="drive-delete__stats" :class="{ 'drive-delete__stats--dim': incomplete }">
         <p class="drive-delete__stats-label">将删除：</p>
         <p class="drive-delete__stats-value">{{ summary }}</p>
       </div>
 
-      <!-- 单文件：显示大小 -->
-      <p v-if="node && node.kind === 'file'" class="drive-delete__size">
+      <p v-if="node.kind === 'file'" class="drive-delete__size">
         大小：{{ formatBytes(node.size) }}
       </p>
 
-      <!-- 统计不完整 -->
       <p v-if="incomplete" class="drive-delete__incomplete">
         ⚠ 部分内容未能统计，实际删除数量可能更多。
       </p>
 
-      <!-- 无回收站警告 -->
-      <div class="drive-delete__warning">
-        站点没有回收站。删除后无法恢复。
+      <!-- 媒体引用保护 —— 默认不删 -->
+      <div v-if="referencesLoading" class="drive-delete__refs">正在检查引用…</div>
+      <div v-else-if="hasReferences" class="drive-delete__refs drive-delete__refs--warn">
+        <p class="drive-delete__refs-title">
+          ⚠ 该资源被 {{ references?.length }} 处引用，默认不允许删除：
+        </p>
+        <ul class="drive-delete__refs-list">
+          <li v-for="ref in references" :key="`${ref.refType}-${ref.refId}`">
+            {{ ref.title }}
+          </li>
+        </ul>
+        <el-checkbox v-model="forceDelete" class="drive-delete__ack">
+          我已知晓强行删除会导致文章裂图，仍要删除
+        </el-checkbox>
       </div>
 
-      <!-- 强制勾选 -->
+      <div class="drive-delete__warning">站点没有回收站。删除后无法恢复。</div>
+
       <el-checkbox v-model="acknowledged" class="drive-delete__ack">
         我已知晓此操作不可撤销
       </el-checkbox>
@@ -114,9 +123,9 @@ const dialogWidth = useDialogWidth('480px')
         <el-button :disabled="deleting" @click="emit('update:modelValue', false)">取消</el-button>
         <el-button
           type="danger"
-          :disabled="!acknowledged || counting || deleting"
+          :disabled="!canConfirm"
           :loading="deleting"
-          @click="emit('confirm')"
+          @click="emit('confirm', forceDelete)"
         >
           确认删除
         </el-button>
@@ -167,7 +176,6 @@ const dialogWidth = useDialogWidth('480px')
   background-color: var(--color-bg-subtle);
 }
 
-/* 统计不完整 → 整块标灰 */
 .drive-delete__stats--dim {
   opacity: 0.7;
 }
@@ -177,7 +185,6 @@ const dialogWidth = useDialogWidth('480px')
   color: var(--color-text-secondary);
 }
 
-/* 数字用主文字色加粗 —— 让数字可扫读 */
 .drive-delete__stats-value {
   margin-top: var(--space-1);
   font-size: var(--font-size-body-lg);
@@ -196,7 +203,32 @@ const dialogWidth = useDialogWidth('480px')
 .drive-delete__incomplete {
   margin-top: var(--space-2);
   font-size: var(--font-size-caption);
-  color: var(--color-warning);
+  color: var(--color-private-on-light);
+}
+
+.drive-delete__refs {
+  margin-top: var(--space-3);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+}
+
+.drive-delete__refs--warn {
+  padding: var(--space-3);
+  border-left: 3px solid var(--color-warning);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-warning-light-9);
+  color: var(--color-text-primary);
+}
+
+.drive-delete__refs-title {
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-private-on-light);
+}
+
+.drive-delete__refs-list {
+  margin: var(--space-2) 0;
+  padding-left: var(--space-5);
 }
 
 .drive-delete__warning {
@@ -213,14 +245,12 @@ const dialogWidth = useDialogWidth('480px')
   margin-top: var(--space-4);
 }
 
-/* 底部操作区 —— 移动端按钮通栏（UI §6.2：确认按钮在底部吸底） */
 .drive-delete__footer {
   display: flex;
   gap: var(--space-2);
 }
 
 @media (max-width: 767px) {
-  /* 移动端：确认按钮占满整行，避免窄屏下点不中 */
   .drive-delete__footer {
     flex-direction: column;
   }

@@ -1,68 +1,64 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import FileIcon from '@/components/common/FileIcon.vue'
 import PermissionTag from '@/components/common/PermissionTag.vue'
 import { buildDownloadUrl, resolveApiPath } from '@/api/drive'
 import { displayEffective, isBlocked } from '@/utils/driveTree'
+import { formatBytes } from '@/utils/driveTree'
 import type { DriveNodeAdmin } from '@/types/drive'
 import { DRIVE_ROOT_ID as ROOT_ID } from '@/utils/driveConstants'
 
 /**
- * 后台网盘内容表
+ * 后台网盘内容表 —— 列表 / 网格视图切换（N-12）+ 下载次数（N-13）
  *
- * ⚠️ **不与访客的 DriveFileTable 合并** —— 列定义、选择行为、空态文案、
- *    操作列全不同，合并会产生一堆 `isAdmin` 分支 props。
- *
- * ⚠️ **「自身标记」与「实际生效」是两列**（UI 设计 §3.2）。
- *    两者必须并排对比着看 —— 组合 5（自身公开但被阻断）就是靠这个对比
- *    才看得出来，只显示一枚标签的话管理员会以为设置生效了。
- *
- * ⚠️ 组件**不发请求** —— 数据由页面层下传，操作由 emit 上抛。
+ * ⚠️ 自身标记与实际生效两列并排，不能合并。
+ * ⚠️ 组件不发请求，数据由页面层下传，操作 emit 上抛。
  */
 
-const props = defineProps<{
-  /** 当前目录的内容条目 */
-  items: DriveNodeAdmin[]
-  /** 已选中的节点 ID */
-  selectedIds: number[]
-  /** 当前列表所在目录的 ID —— 根节点不可改名 / 删除 */
-  currentDirId: number
-}>()
+const props = withDefaults(
+  defineProps<{
+    items: DriveNodeAdmin[]
+    selectedIds: number[]
+    currentDirId: number
+    /** 内容区视图模式 */
+    viewMode?: 'list' | 'grid'
+    /** 节点 ID → 下载次数；后端没返回时为 0 */
+    downloadCounts?: Record<number, number>
+    /** 搜索结果或深链高亮的节点 ID */
+    highlightedId?: number | null
+  }>(),
+  { viewMode: 'list' },
+)
 
 const emit = defineEmits<{
-  /** 选中项变化 */
   'selection-change': [ids: number[]]
-  /** 单击某行 —— 选中该节点（权限面板的目标） */
   'row-click': [node: DriveNodeAdmin]
-  /** 双击某行 —— 目录进入 */
   'enter': [node: DriveNodeAdmin]
-  /** 行内操作 */
-  action: [node: DriveNodeAdmin, action: 'rename' | 'move' | 'move-to-public' | 'download' | 'delete']
+  action: [node: DriveNodeAdmin, action: 'rename' | 'move' | 'move-to-public' | 'download' | 'delete' | 'edit-md' | 'preview']
 }>()
 
-/** 根节点 ID —— 契约 §2.2 固定为 1 */
+const OWN_VARIANT = {
+  public: 'public',
+  private: 'private',
+  inherit: 'inherit',
+} as const
 
-/** 该节点是否是受保护的根节点 */
 function isRoot(node: DriveNodeAdmin): boolean {
   return node.id === ROOT_ID
 }
 
-/**
- * 自身标记的展示变体
- *
- * `permission` 是管理员自己设的值 —— 三种可能。
- */
-const ownVariant = computed(() => {
-  const map = { public: 'public', private: 'private', inherit: 'inherit' } as const
-  return map
-})
-
-/** 下载地址 —— 走原生 `<a>`，不占内存 */
 function downloadHref(node: DriveNodeAdmin): string {
   return resolveApiPath(buildDownloadUrl(node.id))
 }
 
-/** 切换某行的选中状态 */
+function downloadCountOf(node: DriveNodeAdmin): number {
+  return props.downloadCounts?.[node.id] ?? 0
+}
+
+/** 是否是可在线编辑的 Markdown 文件 */
+function isMarkdown(node: DriveNodeAdmin): boolean {
+  return node.kind === 'file' && node.name.toLowerCase().endsWith('.md')
+}
+
 function toggleRow(node: DriveNodeAdmin, checked: boolean): void {
   const next = checked
     ? [...props.selectedIds, node.id]
@@ -70,7 +66,6 @@ function toggleRow(node: DriveNodeAdmin, checked: boolean): void {
   emit('selection-change', next)
 }
 
-/** 全选 / 全不选 */
 function toggleAll(checked: boolean): void {
   emit('selection-change', checked ? props.items.map((i) => i.id) : [])
 }
@@ -78,8 +73,8 @@ function toggleAll(checked: boolean): void {
 
 <template>
   <div class="drive-admin-table">
-    <!-- 桌面：表格 -->
-    <table v-if="items.length > 0" class="drive-admin-table__table">
+    <!-- 列表视图 -->
+    <table v-if="viewMode === 'list' && items.length > 0" class="drive-admin-table__table">
       <thead>
         <tr>
           <th scope="col" class="drive-admin-table__th drive-admin-table__th--check">
@@ -91,6 +86,7 @@ function toggleAll(checked: boolean): void {
           <th scope="col" class="drive-admin-table__th">名称</th>
           <th scope="col" class="drive-admin-table__th drive-admin-table__th--perm">自身标记</th>
           <th scope="col" class="drive-admin-table__th drive-admin-table__th--perm">实际生效</th>
+          <th scope="col" class="drive-admin-table__th drive-admin-table__th--count">下载</th>
           <th scope="col" class="drive-admin-table__th drive-admin-table__th--act">操作</th>
         </tr>
       </thead>
@@ -99,7 +95,7 @@ function toggleAll(checked: boolean): void {
           v-for="node in items"
           :key="node.id"
           class="drive-admin-table__row"
-          :class="{ 'drive-admin-table__row--on': selectedIds.includes(node.id) }"
+          :class="{ 'drive-admin-table__row--on': selectedIds.includes(node.id) || highlightedId === node.id }"
           @click="emit('row-click', node)"
           @dblclick="emit('enter', node)"
         >
@@ -109,26 +105,21 @@ function toggleAll(checked: boolean): void {
               @change="toggleRow(node, Boolean($event))"
             />
           </td>
-
           <td class="drive-admin-table__td">
             <div class="drive-admin-table__name">
               <FileIcon :kind="node.kind" :mime="node.mime" :name="node.name" />
               <span class="drive-admin-table__name-text" :title="node.name">{{ node.name }}</span>
             </div>
-            <!-- 完整路径 —— 管理员一眼定位文件，不必展开树 -->
             <p class="drive-admin-table__path" :title="node.path">/{{ node.path }}</p>
           </td>
-
           <td class="drive-admin-table__td">
             <PermissionTag
-              :variant="ownVariant[node.permission]"
+              :variant="OWN_VARIANT[node.permission]"
               size="sm"
               :aria-label="`自身标记：${{ public: '公开', private: '私有', inherit: '继承' }[node.permission]}`"
             />
           </td>
-
           <td class="drive-admin-table__td">
-            <!-- 被阻断 → 用阻断紫，与「自己设的私有」视觉上区分开 -->
             <PermissionTag
               v-if="isBlocked(node)"
               variant="blocked"
@@ -142,8 +133,28 @@ function toggleAll(checked: boolean): void {
               :aria-label="`实际生效：${displayEffective(node) === 'public' ? '公开' : '私有'}`"
             />
           </td>
-
+          <td class="drive-admin-table__td drive-admin-table__td--count">
+            {{ node.kind === 'file' ? downloadCountOf(node) : '—' }}
+          </td>
           <td class="drive-admin-table__td drive-admin-table__td--act" @click.stop>
+            <el-button
+              v-if="node.kind === 'file'"
+              link
+              type="primary"
+              size="small"
+              @click="emit('action', node, 'preview')"
+            >
+              预览
+            </el-button>
+            <el-button
+              v-if="isMarkdown(node)"
+              link
+              type="primary"
+              size="small"
+              @click="emit('action', node, 'edit-md')"
+            >
+              编辑
+            </el-button>
             <el-button link type="primary" size="small" @click="emit('action', node, 'rename')">
               重命名
             </el-button>
@@ -184,7 +195,74 @@ function toggleAll(checked: boolean): void {
       </tbody>
     </table>
 
-    <!-- 移动端：卡片列表，权限标记竖排 -->
+    <!-- 网格视图（N-12） -->
+    <div v-else-if="viewMode === 'grid' && items.length > 0" class="drive-admin-table__grid">
+      <article
+        v-for="node in items"
+        :key="node.id"
+        class="drive-admin-table__tile"
+        :class="{ 'drive-admin-table__tile--on': selectedIds.includes(node.id) || highlightedId === node.id }"
+        @click="emit('row-click', node)"
+        @dblclick="emit('enter', node)"
+      >
+        <div class="drive-admin-table__tile-head">
+          <el-checkbox
+            :model-value="selectedIds.includes(node.id)"
+            @click.stop
+            @change="toggleRow(node, Boolean($event))"
+          />
+          <FileIcon :kind="node.kind" :mime="node.mime" :name="node.name" />
+        </div>
+        <p class="drive-admin-table__tile-name" :title="node.name">{{ node.name }}</p>
+        <p class="drive-admin-table__path" :title="node.path">/{{ node.path }}</p>
+        <div class="drive-admin-table__tile-tags">
+          <PermissionTag
+            :variant="isBlocked(node) ? 'blocked' : displayEffective(node)"
+            size="sm"
+          />
+          <span v-if="node.kind === 'file'" class="drive-admin-table__tile-meta">
+            {{ formatBytes(node.size) }} · {{ downloadCountOf(node) }} 次下载
+          </span>
+        </div>
+        <div class="drive-admin-table__tile-actions" @click.stop>
+          <el-button
+            v-if="node.kind === 'file'"
+            link
+            type="primary"
+            size="small"
+            @click="emit('action', node, 'preview')"
+          >
+            预览
+          </el-button>
+          <el-button
+            v-if="isMarkdown(node)"
+            link
+            type="primary"
+            size="small"
+            @click="emit('action', node, 'edit-md')"
+          >
+            编辑
+          </el-button>
+          <el-button link type="primary" size="small" @click="emit('action', node, 'rename')">
+            重命名
+          </el-button>
+          <el-button link type="primary" size="small" @click="emit('action', node, 'move')">
+            移动
+          </el-button>
+          <el-button
+            link
+            type="danger"
+            size="small"
+            :disabled="isRoot(node)"
+            @click="emit('action', node, 'delete')"
+          >
+            删除
+          </el-button>
+        </div>
+      </article>
+    </div>
+
+    <!-- 移动端卡片列表 -->
     <ul v-if="items.length > 0" class="drive-admin-table__cards">
       <li
         v-for="node in items"
@@ -203,29 +281,38 @@ function toggleAll(checked: boolean): void {
           <span class="drive-admin-table__name-text" :title="node.name">{{ node.name }}</span>
         </div>
         <p class="drive-admin-table__path">/{{ node.path }}</p>
-
-        <!-- 竖排 —— 横排两枚标记在 375px 下必然溢出 -->
         <div class="drive-admin-table__card-perms">
           <PermissionTag
-            :variant="ownVariant[node.permission]"
+            :variant="OWN_VARIANT[node.permission]"
             size="sm"
-            :aria-label="`自身标记：${{ public: '公开', private: '私有', inherit: '继承' }[node.permission]}`"
           />
           <PermissionTag
-            v-if="isBlocked(node)"
-            variant="blocked"
+            :variant="isBlocked(node) ? 'blocked' : displayEffective(node)"
             size="sm"
-            aria-label="实际生效：私有，被祖先阻断"
-          />
-          <PermissionTag
-            v-else
-            :variant="displayEffective(node)"
-            size="sm"
-            :aria-label="`实际生效：${displayEffective(node) === 'public' ? '公开' : '私有'}`"
           />
         </div>
-
+        <p v-if="node.kind === 'file'" class="drive-admin-table__tile-meta">
+          {{ formatBytes(node.size) }} · {{ downloadCountOf(node) }} 次下载
+        </p>
         <div class="drive-admin-table__card-actions" @click.stop>
+          <el-button
+            v-if="node.kind === 'file'"
+            link
+            type="primary"
+            size="small"
+            @click="emit('action', node, 'preview')"
+          >
+            预览
+          </el-button>
+          <el-button
+            v-if="isMarkdown(node)"
+            link
+            type="primary"
+            size="small"
+            @click="emit('action', node, 'edit-md')"
+          >
+            编辑
+          </el-button>
           <el-button link type="primary" size="small" @click="emit('action', node, 'rename')">
             重命名
           </el-button>
@@ -254,7 +341,6 @@ function toggleAll(checked: boolean): void {
       </li>
     </ul>
 
-    <!-- 空态 —— 后台空目录是「待办」，不是终局 -->
     <div v-if="items.length === 0" class="drive-admin-table__empty">
       <el-icon class="drive-admin-table__empty-icon"><Folder /></el-icon>
       <p class="drive-admin-table__empty-title">这个目录还是空的</p>
@@ -292,19 +378,27 @@ function toggleAll(checked: boolean): void {
   width: 90px;
 }
 
+.drive-admin-table__th--count {
+  width: 56px;
+}
+
 .drive-admin-table__th--act {
-  /* 5 个操作（重命名 / 移动 / 移到公开目录 / 下载 / 删除） */
-  width: 280px;
+  width: 360px;
   text-align: right;
 }
 
 .drive-admin-table__td {
-  /* 后台紧凑密度 —— 行高 34px */
   height: 34px;
   padding: 4px var(--space-3);
   border-bottom: 1px solid var(--color-border-lighter);
   font-size: var(--font-size-body);
   color: var(--color-text-regular);
+}
+
+.drive-admin-table__td--count {
+  font-size: var(--font-size-caption);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .drive-admin-table__td--act {
@@ -353,6 +447,64 @@ function toggleAll(checked: boolean): void {
   color: var(--color-primary);
 }
 
+/* 网格视图 */
+.drive-admin-table__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--space-3);
+}
+
+.drive-admin-table__tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-lighter);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-surface);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.drive-admin-table__tile--on {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-light-9);
+}
+
+.drive-admin-table__tile-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.drive-admin-table__tile-name {
+  margin: 0;
+  font-size: var(--font-size-body);
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drive-admin-table__tile-tags {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.drive-admin-table__tile-meta {
+  font-size: var(--font-size-micro);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.drive-admin-table__tile-actions {
+  display: flex;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+}
+
 /* 移动端卡片 */
 .drive-admin-table__cards {
   display: none;
@@ -386,6 +538,9 @@ function toggleAll(checked: boolean): void {
 }
 
 .drive-admin-table__card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
   margin-top: var(--space-2);
 }
 
@@ -415,7 +570,8 @@ function toggleAll(checked: boolean): void {
 }
 
 @media (max-width: 767px) {
-  .drive-admin-table__table {
+  .drive-admin-table__table,
+  .drive-admin-table__grid {
     display: none;
   }
 

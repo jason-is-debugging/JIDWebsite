@@ -23,15 +23,20 @@ const props = withDefaults(
     items: PublicDriveNode[]
     /** 空态类型 —— 决定文案 */
     emptyKind?: 'root' | 'dir' | 'pruned'
+    /** 高亮的文件 ID —— 搜索 / 首页跳转定位用 */
+    highlightedId?: number | null
   }>(),
   {
     emptyKind: 'dir',
+    highlightedId: null,
   },
 )
 
 const emit = defineEmits<{
   /** 点击条目 —— 目录进入 / 文件由页面层处理 */
   enter: [node: PublicDriveNode]
+  /** 行内操作 —— 预览 */
+  action: [node: PublicDriveNode, action: 'preview']
 }>()
 
 /** 空态文案 —— UI 设计 §3.5 */
@@ -77,6 +82,7 @@ function downloadHref(node: PublicDriveNode): string {
           v-for="node in items"
           :key="node.id"
           class="drive-file-table__row"
+          :class="{ 'drive-file-table__row--on': highlightedId === node.id }"
           @dblclick="emit('enter', node)"
         >
           <td class="drive-file-table__td">
@@ -97,7 +103,15 @@ function downloadHref(node: PublicDriveNode): string {
             {{ formatDateTime(node.updatedAt) }}
           </td>
           <td class="drive-file-table__td drive-file-table__td--act">
-            <!-- 文件才有下载；目录不显示 -->
+            <el-button
+              v-if="node.kind === 'file'"
+              link
+              type="primary"
+              size="small"
+              @click="emit('action', node, 'preview')"
+            >
+              预览
+            </el-button>
             <a
               v-if="node.kind === 'file'"
               class="drive-file-table__download"
@@ -116,7 +130,12 @@ function downloadHref(node: PublicDriveNode): string {
 
     <!-- 移动端：卡片列表 -->
     <ul v-if="items.length > 0" class="drive-file-table__cards">
-      <li v-for="node in items" :key="node.id" class="drive-file-table__card">
+      <li
+        v-for="node in items"
+        :key="node.id"
+        class="drive-file-table__card"
+        :class="{ 'drive-file-table__card--on': highlightedId === node.id }"
+      >
         <div class="drive-file-table__card-name">
           <FileIcon :kind="node.kind" :mime="node.mime" :name="node.name" />
           <button
@@ -133,16 +152,27 @@ function downloadHref(node: PublicDriveNode): string {
           {{ formatDateTime(node.updatedAt) }}
         </p>
         <!-- 下载按钮常驻 —— 移动端没有 hover -->
-        <a
-          v-if="node.kind === 'file'"
-          class="drive-file-table__card-download"
-          :href="downloadHref(node)"
-          :download="node.name"
-          target="_blank"
-          rel="noopener"
-        >
-          下载
-        </a>
+        <div class="drive-file-table__card-actions">
+          <el-button
+            v-if="node.kind === 'file'"
+            link
+            type="primary"
+            size="small"
+            @click="emit('action', node, 'preview')"
+          >
+            预览
+          </el-button>
+          <a
+            v-if="node.kind === 'file'"
+            class="drive-file-table__card-download"
+            :href="downloadHref(node)"
+            :download="node.name"
+            target="_blank"
+            rel="noopener"
+          >
+            下载
+          </a>
+        </div>
       </li>
     </ul>
 
@@ -209,8 +239,16 @@ function downloadHref(node: PublicDriveNode): string {
   text-align: right;
 }
 
-.drive-file-table__row:hover .drive-file-table__td {
-  background-color: var(--color-bg-surface);
+.drive-file-table__row--on .drive-file-table__td,
+.drive-file-table__card--on {
+  background-color: var(--color-primary-light-9);
+}
+
+.drive-file-table__card-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
 }
 
 .drive-file-table__name {

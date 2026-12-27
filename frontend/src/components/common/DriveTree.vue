@@ -23,11 +23,14 @@ const props = withDefaults(
     title?: string
     /** 树栏副标题 */
     subtitle?: string
+    /** 后台开启节点拖拽移动（N-09）；访客端禁用 */
+    draggable?: boolean
   }>(),
   {
     currentId: null,
     title: '网盘',
     subtitle: '公开文件区',
+    draggable: false,
   },
 )
 
@@ -39,6 +42,8 @@ const emit = defineEmits<{
    *    两种行为不同（UI 决策 D22），由页面层按 kind 分流。
    */
   'node-click': [node: DriveTreeNode]
+  /** 拖拽移动：把 sourceId 移到 targetParentId */
+  move: [sourceId: number, targetParentId: number]
 }>()
 
 /** 根节点 ID —— 契约 §2.2 固定为 1 */
@@ -273,6 +278,20 @@ const isEmpty = computed(() => nodeMap.value.size === 0)
 
 /** 根节点是否加载失败 */
 const rootFailed = computed(() => failedIds.value.has(ROOT_ID))
+
+/** 只有目录可以当拖拽落点；文件不能作为父节点 */
+function allowDrop(_draggingNode: unknown, targetNode: unknown, type: 'prev' | 'inner' | 'next'): boolean {
+  if (type !== 'inner') return false
+  const targetId = (targetNode as { key?: number } | null)?.key
+  return typeof targetId === 'number' && nodeMap.value.get(targetId)?.kind === 'dir'
+}
+
+function handleNodeDrop(draggingNode: unknown, targetNode: unknown): void {
+  const sourceId = (draggingNode as { key?: number } | null)?.key
+  const targetId = (targetNode as { key?: number } | null)?.key
+  if (typeof sourceId !== 'number' || typeof targetId !== 'number') return
+  emit('move', sourceId, targetId)
+}
 </script>
 
 <template>
@@ -300,9 +319,12 @@ const rootFailed = computed(() => failedIds.value.has(ROOT_ID))
         :load="handleLoad"
         :props="treeProps"
         :data="EMPTY_TREE_DATA"
+        :draggable="props.draggable"
+        :allow-drop="allowDrop"
         :expand-on-click-node="false"
         :highlight-current="false"
         @node-click="handleNodeClick"
+        @node-drop="handleNodeDrop"
       >
         <template #default="{ data }">
           <span class="drive-tree__node">

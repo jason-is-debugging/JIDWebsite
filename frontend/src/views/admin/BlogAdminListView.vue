@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ArticleAdminTable, { type ArticleRowAction } from '@/components/admin/ArticleAdminTable.vue'
 import ArticleBatchDialog from '@/components/admin/ArticleBatchDialog.vue'
+import ArticleUploadDialog from '@/components/admin/ArticleUploadDialog.vue'
 import { getAdminArticles, batchArticles, deleteArticle, changeArticleVisibility, setArticleTop, resetArticleViewCount } from '@/api/blogAdmin'
 import { useBlogAdminStore } from '@/stores/blogAdmin'
 import type { Article, BatchArticleRequest } from '@/types/blog'
@@ -34,6 +35,9 @@ const errorMessage = ref('')
 
 /** 已选文章 id */
 const selectedIds = ref<number[]>([])
+
+/** 从文件发布抽屉 */
+const uploadVisible = ref(false)
 
 /** 批量对话框 */
 const batchVisible = ref(false)
@@ -243,9 +247,12 @@ watch(
   <div class="blog-admin-list">
     <header class="blog-admin-list__header">
       <h1 class="blog-admin-list__title">博客管理</h1>
-      <el-button type="primary" @click="router.push({ name: 'admin-article-new' })">
-        新建文章
-      </el-button>
+      <div class="blog-admin-list__actions">
+        <el-button @click="uploadVisible = true">从文件发布</el-button>
+        <el-button type="primary" @click="router.push({ name: 'admin-article-new' })">
+          新建文章
+        </el-button>
+      </div>
     </header>
 
     <!-- 筛选栏 -->
@@ -337,6 +344,14 @@ watch(
       />
     </div>
 
+    <!-- 从文件发布 -->
+    <ArticleUploadDialog
+      v-model="uploadVisible"
+      :categories="blogAdminStore.categories"
+      :tags="blogAdminStore.tags"
+      @committed="loadList"
+    />
+
     <!-- 批量操作对话框 -->
     <ArticleBatchDialog
       v-model="batchVisible"
@@ -386,6 +401,12 @@ watch(
   font-size: var(--font-size-h2);
   line-height: var(--line-height-h2);
   color: var(--color-text-primary);
+}
+
+.blog-admin-list__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .blog-admin-list__filters {

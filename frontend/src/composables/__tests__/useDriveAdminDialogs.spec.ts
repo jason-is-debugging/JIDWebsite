@@ -62,6 +62,7 @@ function makeMutations() {
     ensureSubtreeLoaded: vi.fn(),
     computeStats: vi.fn(),
     statsFor: vi.fn().mockResolvedValue({ fileCount: 3, dirCount: 1, totalBytes: 100, complete: true }),
+    referencesFor: vi.fn().mockResolvedValue({ nodeId: 12, count: 0, references: [] }),
     createFolder: vi.fn().mockResolvedValue(undefined),
     rename: vi.fn().mockResolvedValue(undefined),
     savePermission: vi.fn().mockResolvedValue(undefined),

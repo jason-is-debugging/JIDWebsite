@@ -67,7 +67,37 @@
   align-items: center;
   gap: var(--space-2);
   flex-shrink: 0;
+  flex-wrap: wrap;
   padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border-lighter);
+}
+
+.drive-admin-view__view-switch {
+  display: inline-flex;
+  margin-left: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.drive-admin-view__view-switch button {
+  height: var(--layout-control-height);
+  padding: 0 var(--space-3);
+  border: none;
+  background-color: var(--color-bg-surface);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-regular);
+  cursor: pointer;
+}
+
+.drive-admin-view__view-switch .drive-admin-view__view--on {
+  background-color: var(--color-primary);
+  color: var(--color-text-inverse);
+}
+
+.drive-admin-view__search {
+  flex-shrink: 0;
+  padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--color-border-lighter);
 }
 
@@ -140,6 +170,14 @@
   .drive-admin-view__main {
     width: 100%;
     flex: 1 1 auto;
+  }
+
+  .drive-admin-view__search {
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .drive-admin-view__view-switch {
+    margin-left: 0;
   }
 }
 

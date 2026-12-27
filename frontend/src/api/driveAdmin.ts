@@ -96,8 +96,13 @@ export async function moveDriveNode(
  * ⚠️ 请求体不带 confirmed 标志（契约 B-30：只由前端弹确认框，后端不强制）。
  * ⚠️ force 参数保留但阶段二无实际作用 —— **不传**。
  */
-export async function deleteDriveNode(id: number): Promise<DeleteDriveNodeResponse> {
-  return http.delete<never, DeleteDriveNodeResponse>(`/admin/drive/nodes/${id}`)
+export async function deleteDriveNode(
+  id: number,
+  force = false,
+): Promise<DeleteDriveNodeResponse> {
+  return http.delete<never, DeleteDriveNodeResponse>(`/admin/drive/nodes/${id}`, {
+    params: force ? { force: 'true' } : undefined,
+  })
 }
 
 /**

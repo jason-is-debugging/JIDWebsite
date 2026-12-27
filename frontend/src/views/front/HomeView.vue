@@ -1,61 +1,80 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import HeroBar from '@/components/layout/HeroBar.vue'
 import StateBlock from '@/components/common/StateBlock.vue'
+import HomeBlogBlock from '@/components/front/HomeBlogBlock.vue'
 import HomeDriveBlock from '@/components/front/HomeDriveBlock.vue'
-import { getPublicChildren } from '@/api/drive'
+import { getHomeLatestArticles, getHomeLatestFiles } from '@/api/phaseFour'
 import { useSiteConfigStore } from '@/stores/siteConfig'
 import { useSetupStore } from '@/stores/setup'
+import type { Article } from '@/types/blog'
 import type { PublicDriveNode } from '@/types/drive'
-import { DRIVE_ROOT_ID as ROOT_ID } from '@/utils/driveConstants'
 
 /**
- * 首页：Hero Bar + 两个聚合区块
+ * 首页聚合（H-01..H-05）
  *
- * 网盘区块接**真实接口**（访客公开接口，零额外鉴权成本）——
- * 阶段二已经把访客接口做完了，首页复用不增加任何接口开销。
- *
- * ⚠️ **网盘区块加载失败必须静默** —— 它挂了不该影响首页其余部分。
+ * ⚠️ **两个区块独立请求、独立失败隔离**：各自 try/catch 与 loading，
+ *    一个接口挂了另一个照常显示，且不抛未捕获异常。
+ * ⚠️ 条数与显隐读已发布站点配置；条数由服务端按配置裁剪，前端不二次截断。
  */
 
+const router = useRouter()
 const siteConfigStore = useSiteConfigStore()
 const setupStore = useSetupStore()
 
-/** 配置是否还在加载 */
 const loading = computed(() => !siteConfigStore.loaded)
-
-/** 配置未发布 —— 全新部署的正常状态，展示默认文案而不是报错 */
 const notPublished = computed(() => siteConfigStore.notPublished)
-
-/** 首页区块开关 */
 const showBlog = computed(() => siteConfigStore.config?.home.showBlog ?? true)
 const showDrive = computed(() => siteConfigStore.config?.home.showDrive ?? true)
-
-/** 未初始化提示条 */
 const showSetupHint = computed(() => setupStore.showSetupEntry)
 
-/** 根节点 ID —— 契约 §2.2 固定为 1 */
+const blogItems = ref<Article[]>([])
+const blogLoading = ref(false)
+const blogError = ref<string | null>(null)
 
-/** 首页网盘预览数据 */
 const driveItems = ref<PublicDriveNode[]>([])
 const driveLoading = ref(false)
+const driveError = ref<string | null>(null)
 
-/** 加载网盘预览 —— 失败静默 */
-async function loadDrivePreview(): Promise<void> {
-  driveLoading.value = true
+/** 两处独立加载 —— 各自吞掉自己的异常，互不影响 */
+async function loadBlog(): Promise<void> {
+  blogLoading.value = true
+  blogError.value = null
   try {
-    const res = await getPublicChildren(ROOT_ID)
-    driveItems.value = res.items
+    blogItems.value = (await getHomeLatestArticles()).items
   } catch {
-    // 静默失败：首页的网盘区块不可用不该影响首页
+    blogItems.value = []
+    blogError.value = '最新文章暂时无法加载，请稍后重试'
+  } finally {
+    blogLoading.value = false
+  }
+}
+
+async function loadDrive(): Promise<void> {
+  driveLoading.value = true
+  driveError.value = null
+  try {
+    driveItems.value = (await getHomeLatestFiles()).items
+  } catch {
     driveItems.value = []
+    driveError.value = '最新文件暂时无法加载，请稍后重试'
   } finally {
     driveLoading.value = false
   }
 }
 
+/** 点击最新文件 → 跳到网盘页对应目录并高亮（H-05） */
+function handleOpenFile(file: PublicDriveNode): void {
+  void router.push({
+    name: 'front-drive',
+    query: { dir: String(file.parentId ?? 1), highlight: String(file.id) },
+  })
+}
+
 onMounted(() => {
-  void loadDrivePreview()
+  void loadBlog()
+  if (showDrive.value) void loadDrive()
 })
 </script>
 
@@ -63,7 +82,6 @@ onMounted(() => {
   <div class="home-view">
     <HeroBar :config="siteConfigStore.config" :loading="loading" />
 
-    <!-- 未初始化提示条 -->
     <div v-if="showSetupHint" class="home-view__setup-hint">
       <span class="home-view__setup-text">站点尚未初始化，点击前往设置管理员账号</span>
       <RouterLink to="/admin/setup" class="home-view__setup-link">前往初始化</RouterLink>
@@ -75,26 +93,31 @@ onMounted(() => {
       </StateBlock>
 
       <template v-else>
-        <!-- 博客聚合区块占位 -->
         <section v-if="showBlog" class="home-view__section">
           <header class="home-view__section-head">
             <h2 class="home-view__section-title">最新文章</h2>
             <RouterLink to="/blog" class="home-view__section-more">查看全部 →</RouterLink>
           </header>
-          <div class="home-view__placeholder">
-            <el-icon class="home-view__placeholder-icon"><Document /></el-icon>
-            <p class="home-view__placeholder-text">博客列表将在阶段三上线</p>
-            <el-tag type="info" effect="light" round size="small">即将上线</el-tag>
-          </div>
+          <HomeBlogBlock
+            :items="blogItems"
+            :loading="blogLoading"
+            :error-message="blogError"
+            @retry="loadBlog"
+          />
         </section>
 
-        <!-- 网盘聚合区块 —— 接真实接口 -->
         <section v-if="showDrive" class="home-view__section">
           <header class="home-view__section-head">
             <h2 class="home-view__section-title">最新文件</h2>
             <RouterLink to="/drive" class="home-view__section-more">查看全部 →</RouterLink>
           </header>
-          <HomeDriveBlock :items="driveItems" :loading="driveLoading" />
+          <HomeDriveBlock
+            :items="driveItems"
+            :loading="driveLoading"
+            :error-message="driveError"
+            @open="handleOpenFile"
+            @retry="loadDrive"
+          />
         </section>
       </template>
     </div>
@@ -146,36 +169,8 @@ onMounted(() => {
   color: var(--color-primary);
 }
 
-.home-view__placeholder {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-  min-height: 160px;
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-surface);
-}
-
-.home-view__placeholder-icon {
-  font-size: 40px;
-  color: var(--color-text-placeholder);
-}
-
-.home-view__placeholder-text {
-  font-size: var(--font-size-body);
-  color: var(--color-text-secondary);
-}
-
 .home-view__empty-text {
   font-size: var(--font-size-body);
   color: var(--color-text-secondary);
-}
-
-@media (max-width: 767px) {
-  .home-view__placeholder {
-    min-height: 120px;
-  }
 }
 </style>

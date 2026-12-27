@@ -108,6 +108,10 @@ export interface PublicDriveNode {
 export interface DriveNodeAdmin extends PublicDriveNode {
   /** 完整相对路径。后台专用 */
   path: string
+  /** 文件被文章 / 站点配置引用的次数（阶段四返回） */
+  refCount?: number
+  /** 文件下载次数（阶段四返回） */
+  downloadCount?: number
   /** 自身标记：public / private / inherit */
   permission: Permission
   /** 实际生效：public / private */

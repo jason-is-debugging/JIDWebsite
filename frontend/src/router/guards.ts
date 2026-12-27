@@ -2,7 +2,7 @@ import type { Router } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 import { useSetupStore } from '@/stores/setup'
 import { isSafeRedirect, writeRedirect } from '@/api/token'
-import { updateDocumentTitle } from '@/router'
+import { updateSeoMeta } from '@/composables/useSeoMeta'
 
 /**
  * 全局路由守卫
@@ -62,7 +62,7 @@ export function installGuards(router: Router): void {
   })
 
   router.afterEach((to) => {
-    updateDocumentTitle(to.meta.title)
+    updateSeoMeta({ title: to.meta.title, url: window.location.origin + to.fullPath })
   })
 }
 
